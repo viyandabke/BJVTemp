@@ -56,6 +56,10 @@ class CandidateCreatedPayload(ContractModel):
     parent_ids: list[str]
     snapshot_id: str
     status: CandidateStatus
+    # Additive, optional (D-017): what the proposing agent declared for this candidate.
+    strategy: str | None = None
+    assumption_keys: list[str] = Field(default_factory=list)
+    hypotheses: list[str] = Field(default_factory=list)
 
 
 class CandidateStatusChangedPayload(ContractModel):

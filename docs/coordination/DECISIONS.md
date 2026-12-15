@@ -124,3 +124,21 @@ priority, disclosed as not MAP-Elites. Shipped behind `mode="frontier"` until a 
 No paid benchmark or multi-run comparison without Jay's explicit OK immediately before running.
 Single smoke runs to validate a change are allowed. The evals owner builds the live `AgentPolicy`
 adapter and the Cognee on/off hook.
+
+## D-017 — `candidate.created` carries declared strategy and assumptions (additive)
+
+**Status:** accepted (Jay, 13:12)
+
+`CandidateCreatedPayload` gains optional `strategy` (string|null), `assumption_keys` (registered
+predicate keys) and `hypotheses` (unregistered free text). Defaults keep old events valid. The graph
+projection copies them onto nodes. Frontend: show the strategy and the declared keys on each candidate;
+hypotheses never prune.
+
+## D-018 — Candidates are judged on what they declared
+
+**Status:** accepted (Jay delegated to lead, 13:15)
+
+The evaluator FAILS a candidate if its unit tests fail or a predicate **it declared** is contradicted.
+Contradictions of other registered predicates are still emitted as discoveries (knowledge), but do not
+fail that candidate. Work is split: Codex builds step A on `core-predicates` (`CODEX_PREDICATES.md`),
+and the lead builds B+C on `core`.

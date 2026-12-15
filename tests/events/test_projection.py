@@ -94,3 +94,40 @@ async def test_projection_rebuilds_identically_from_store_replay() -> None:
 def test_empty_projection() -> None:
     snap = project_graph([])
     assert snap["nodes"] == [] and snap["last_sequence"] == 0 and snap["synthetic"] is False
+
+
+def test_candidate_created_carries_declared_strategy_and_assumptions() -> None:
+    from datetime import UTC, datetime
+
+    from engine.models import ActorKind, ActorRef, CandidateCreatedEvent, CandidateCreatedPayload, CandidateStatus
+
+    def created(**extra) -> CandidateCreatedEvent:
+        return CandidateCreatedEvent(
+            event_id=f"e-{len(extra)}",
+            sequence=1 + len(extra),
+            tenant_id="t",
+            project_id="p",
+            run_id="r",
+            timestamp=datetime.now(UTC),
+            schema_version=1,
+            actor=ActorRef(kind=ActorKind.SYSTEM, id="scheduler"),
+            type="candidate.created",
+            synthetic=False,
+            payload=CandidateCreatedPayload(
+                candidate_id=f"c{len(extra)}", team_id="team-infra", parent_ids=[],
+                snapshot_id="git:abc", status=CandidateStatus.QUEUED, **extra,
+            ),
+        )
+
+    legacy = created()  # old events without the optional fields still validate
+    assert legacy.payload.strategy is None and legacy.payload.assumption_keys == []
+    declared = created(
+        strategy="transfer as one batch_write",
+        assumption_keys=["kv.batch_write.atomic"],
+        hypotheses=["the lock is cheap"],
+    )
+    nodes = {n["id"]: n for n in project_graph([legacy, declared])["nodes"]}
+    assert nodes["c3"]["strategy"] == "transfer as one batch_write"
+    assert nodes["c3"]["assumption_keys"] == ["kv.batch_write.atomic"]
+    assert nodes["c3"]["hypotheses"] == ["the lock is cheap"]
+    assert nodes["c0"]["assumption_keys"] == [] and nodes["c0"]["strategy"] is None
