@@ -27,6 +27,7 @@ LEVELS = {
     12: ("l12", "External benchmark adapters (AsynCodeBench)"),
     13: ("l13", "Live orchestrator evaluator (evals rules on runtime candidates)"),
     14: ("l14", "Agent policies: scripted vs live (fake provider), token accounting"),
+    15: ("l15", "AsynCodeBench SwarmAgentAdapter: scope, targeted dependency notes (fake provider)"),
 }
 
 
