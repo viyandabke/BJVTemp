@@ -1,0 +1,50 @@
+ok continue on
+
+---
+
+question: how come kv.increment.atomic branches into the blue part
+
+---
+
+yeah can you push it
+
+---
+
+make sure the different polygons dont mix
+
+---
+
+what do the goal nodes represent
+
+---
+
+and how does the frontend determine each polygon size, shape, node placement?
+
+---
+
+delete the dark green nodes they look bad and serve no purpose
+
+---
+
+also make the little line from the little box follow cursor instead of it being "if mouse in zone" then display, make the menu follow the cursor
+
+---
+
+can you make the hover cards semi transparent but still readable, also reduce some borders widths  and make them more visually appealing
+
+---
+
+make the line follow the mouse as well
+
+---
+
+add some more transparency on the goal shape and make it have some backend logic to it
+
+---
+
+add some more user transparency on the goal shape (like explain how the shape is determined and how nodes are placed)  and make the polygon goal generation have some backend logic to it
+wh
+
+---
+
+yes commit and push please
