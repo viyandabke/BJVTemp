@@ -1,0 +1,37 @@
+what is left to do
+
+---
+
+jay agreed
+
+---
+
+explain the project so far. imagine I am a hackathon judge
+
+---
+
+fix orchestrator wiring and then work on all of these: 
+
+<pasted_content id="3c7f">
+The comparison table comes from scripted agents, not live LLM agents. It's labelled synthetic and preliminary: 3 deterministic trials, so part of the savings is built into the script.
+The AsynCodeBench run was a smoke test with the benchmark's no-code diagnostic agent, so it scored 0/5 as expected. It shows the integration works, not how well our system performs.
+Still in progress:
+Connecting the stricter evaluation package to the live orchestrator, which currently uses a simpler interim verifier.
+A live measurement of Cognee recall from a fresh process.
+A comparison with real agents.
+</pasted_content id="3c7f">
+
+---
+
+implement COGNEE_API_KEY=REDACTED
+COGNEE_SERVICE_URL=https://tenant-afb241be-20f7-40b2-8b79-1b7292738366.gcp.cognee.ai/ and let choose only one owner of the live AgentPolicy adapter
+
+---
+
+<task-notification>
+<task-id>bkthhpxsd</task-id>
+<tool-use-id>toolu_017ksXakBinw44kogLrYKoD6</tool-use-id>
+<output-file>/tmp/claude-1000/-home-vdabke-src-BJVTemp/8cb55992-04b7-4d25-808d-1c36ca7cd728/tasks/bkthhpxsd.output</output-file>
+<status>completed</status>
+<summary>Background command "Register L13 in the ladder and run the full suite" completed (exit code 0)</summary>
+</task-notification>
