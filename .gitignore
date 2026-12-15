@@ -21,3 +21,4 @@ node_modules/
 *.db
 *.sqlite*
 artifacts/
+.mcp-venv/

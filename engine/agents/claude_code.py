@@ -60,9 +60,25 @@ def _preview(text: Any, limit: int = PREVIEW_CHARS) -> str:
 # --------------------------------------------------------------------------
 
 
-def build_argv(request: AgentRunRequest, executable: str = "claude") -> list[str]:
+# Cognee MCP tools an agent may call when a Cognee MCP server URL is configured.
+COGNEE_MCP_TOOLS = ("mcp__cognee__recall", "mcp__cognee__remember")
+
+
+def cognee_mcp_config(url: str) -> str:
+    """MCP config naming only the local Cognee MCP server's URL.
+
+    The server process (``scripts/cognee_mcp.py serve``) holds the Cognee API key;
+    the agent never sees it, keeping the env allowlist intact.
+    """
+    return json.dumps({"mcpServers": {"cognee": {"type": "http", "url": url}}})
+
+
+def build_argv(
+    request: AgentRunRequest, executable: str = "claude", cognee_mcp_url: str | None = None
+) -> list[str]:
     turns = request.budget.turn_limit or DEFAULT_MAX_TURNS
-    tools = ",".join(request.allowed_tools)
+    allowed = [*request.allowed_tools, *(COGNEE_MCP_TOOLS if cognee_mcp_url else ())]
+    tools = ",".join(allowed)
     # Base tool names (e.g. "Bash" from "Bash(pytest*)") restrict the
     # available tool set; patterns stay in --allowedTools.
     base_tools = sorted({t.split("(", 1)[0] for t in request.allowed_tools})
@@ -90,6 +106,8 @@ def build_argv(request: AgentRunRequest, executable: str = "claude") -> list[str
         "--strict-mcp-config",
         "--no-session-persistence",
     ]
+    if cognee_mcp_url:
+        argv += ["--mcp-config", cognee_mcp_config(cognee_mcp_url)]
     if request.budget.monetary_limit_usd is not None:
         argv += ["--max-budget-usd", f"{request.budget.monetary_limit_usd:.4f}"]
     return argv
@@ -238,7 +256,8 @@ class ClaudeCodeProvider:
         host_env: Mapping[str, str] | None = None,
     ) -> None:
         self._executable = executable
-        self._argv_builder = argv_builder or (lambda r: build_argv(r, executable))
+        mcp_url = os.environ.get("SWARM_COGNEE_MCP_URL") or None
+        self._argv_builder = argv_builder or (lambda r: build_argv(r, executable, mcp_url))
         self._stop_grace = stop_grace_seconds
         self._term_grace = term_grace_seconds
         self._host_env = host_env

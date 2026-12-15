@@ -143,7 +143,8 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | Memory that learns | ✅ `POST /memory/feedback` writes confirm/correct/retract verdicts into Cognee, and `GET /memory/recall` returns them in later recalls, including after a restart. |
 | App explains its own development | ✅ The D-019 checkpoint excerpt (`data/checkpoint_01M9XTVCVFPB7C4CGA1ECSSES0.md`, ID on the first line) is loaded into Cognee. `python -m scripts.checkpoint_memory ask "..."`, run from a fresh process, recalls it with its checkpoint ID. |
 | Ontology grounding | ⚠️ Partial. `engine/memory/ontology/swarm.ttl` defines our entities (Discovery, Constraint, Predicate, Candidate, Agent, Team, Evidence, Checkpoint, Decision) and relations (contradicts, relies_on, repairs, evidenced_by, recorded_in_checkpoint). It's uploaded to Cognee Cloud, and every write sends its `ontology_key`; a real grounded write was accepted and indexed. We haven't yet checked that the resulting graph nodes are typed by these classes. |
-| MCP, Entire Trails | ❌ Not built. |
+| Cognee MCP server | ✅ `scripts/cognee_mcp.py serve` runs the official `cognee-mcp` server (0.5.13) in API mode, pointed at our Cognee Cloud tenant. `check` makes a real `recall` (it returns the D-019 checkpoint) and a real `remember` over MCP. With `SWARM_COGNEE_MCP_URL` set, every Claude Code agent gets `--mcp-config` with only the server URL (the API key stays in the server process) and may call `mcp__cognee__recall` and `mcp__cognee__remember`. In a real `claude -p` run, an agent called `recall` over MCP and returned checkpoint `01M9XTVCVFPB7C4CGA1ECSSES0`. The runtime's own reads and writes still use the Python SDK; MCP is an extra path for agents. |
+| Entire Trails | ❌ Blocked on access. This machine's Entire login can't see the `gh/viyandabke` project, and review agents can only be configured on entire.io. Once someone with access runs `entire trail create`, `entire trail show` lists the findings. |
 
 ---
 
@@ -303,7 +304,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
   - A failed recall returns `degraded=True` with the error, never an empty success.
 - **Limits.**
   - Recall uses Cognee's `CHUNKS` search, not graph traversal.
-  - There is no MCP server. Writes are sent with our ontology, but we haven't checked how Cognee types the resulting nodes.
+  - The runtime itself uses the SDK; MCP is opt-in for agents (`SWARM_COGNEE_MCP_URL`). Writes are sent with our ontology, but we haven't checked how Cognee types the resulting nodes.
 
 ### Technical execution (25%)
 
@@ -346,7 +347,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
 - **Provenance from the start.** Entire was enabled before any agent changed code. Two agent types (Claude Code and Codex) and three people worked through it, with 90 checkpoint refs pushed and an `Entire-Checkpoint:` trailer on each commit.
 - **Handoffs between agents.** The orchestrator went from a Codex build session to a Claude Code lead session that reviewed and merged it, and the lead role later passed between sessions.
 - **Limits.**
-  - We have no Trail.
+  - We have no Trail yet: our Entire login can't see the project that owns the repo.
   - Only the D-019 checkpoint is fed back into the app (via `scripts/checkpoint_memory.py`). The runtime doesn't emit `checkpoint.linked` events yet.
   - Handoffs used written briefs, not `entire session resume`.
 
