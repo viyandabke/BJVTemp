@@ -206,6 +206,47 @@ export function reduce(events) {
   return state;
 }
 
+// The shared orientation shown above every view: stable goal context plus a concise,
+// server-authoritative description of what the swarm is doing right now.
+export function runContext(state) {
+  const terminal = ["completed", "failed", "canceled"].includes(state.status);
+  const counts = { working: 0, evaluating: 0, waiting: 0, open: 0, done: 0, stopped: 0 };
+  for (const c of state.candidates.values()) {
+    if (c.status === "validated" || state.accepted === c.id) counts.done += 1;
+    else if (["pruned", "failed", "canceled", "paused"].includes(c.status) || c.paused) counts.stopped += 1;
+    else if (!terminal && c.status === "evaluating") counts.evaluating += 1;
+    else if (!terminal && c.status === "exploring") counts.working += 1;
+    else if (!terminal && ["proposed", "queued", "leased"].includes(c.status)) counts.waiting += 1;
+  }
+  counts.open = counts.working + counts.evaluating + counts.waiting;
+
+  const status = state.status ?? "not started";
+  const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
+  const goalMeta = `${state.goalVersion ? `Scope v${state.goalVersion}` : "Scope version unavailable"} · ${statusLabel}`;
+  let nowText;
+  if (terminal) {
+    nowText = `Run ${status} · ${counts.done} passed checks · ${counts.stopped} stopped`;
+  } else if (status === "not started") {
+    nowText = "No run is open";
+  } else if (!counts.open) {
+    nowText = "Run active · Waiting for work to be proposed";
+  } else {
+    nowText = [
+      `${counts.working} agent${counts.working === 1 ? "" : "s"} working`,
+      `${counts.evaluating} being evaluated`,
+      `${counts.waiting} waiting`,
+      `${counts.open} still open`,
+    ].join(" · ");
+  }
+  return {
+    objective: state.objective?.trim() || "Objective not recorded for this run",
+    goalMeta,
+    status,
+    counts,
+    nowText,
+  };
+}
+
 // ---------- how a piece of work looks ----------
 // planned: nobody has started it. working: a subagent is on it. done: passed its checks.
 // stopped: pruned, failed, canceled or paused.

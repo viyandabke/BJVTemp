@@ -67,7 +67,22 @@
   </aside>
 
   <div class="center">
-    <p id="caption" class="caption"><span class="step"></span><span class="text">Open a run to see what the teams are doing.</span></p>
+    <section id="run-context" class="run-context" aria-label="Current run context">
+      <div class="context-row goal-context">
+        <span class="context-kicker">GOAL</span>
+        <div class="context-copy">
+          <strong id="goal-objective">Open a run to see its objective.</strong>
+          <span id="goal-meta" class="context-meta">Scope version unavailable · Not started</span>
+        </div>
+      </div>
+      <div class="context-row now-context">
+        <span class="context-kicker">NOW</span>
+        <div class="context-copy">
+          <strong id="now-summary">No run is open</strong>
+          <p id="caption" class="caption"><span class="step"></span><span class="text">Open a run to see what the teams are doing.</span></p>
+        </div>
+      </div>
+    </section>
     <div id="agentbar">
       <button type="button" id="agent-prev" aria-label="Previous agent">‹</button>
       <button type="button" id="agent-pick" aria-haspopup="true" aria-expanded="false"><span class="crumb">All agents</span><span class="caret">▾</span></button>

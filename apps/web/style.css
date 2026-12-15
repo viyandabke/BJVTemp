@@ -52,11 +52,29 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 #story .what { font-size:14.5px; line-height:1.25; }
 #story .summary { font-size:13.5px; color:var(--grey); margin:10px 0 0; }
 
-/* caption */
-.caption { margin:0 0 12px; min-height:58px; border:2.5px solid var(--ink); background:#fff; padding:10px 16px; display:flex; gap:14px; align-items:center; font-size:18px; }
-.caption .step { font-size:13px; color:var(--grey); white-space:nowrap; }
+/* persistent goal and current activity */
+.run-context { margin:0 0 12px; border:2.5px solid var(--ink); background:#fff; }
+.context-row { display:grid; grid-template-columns:72px minmax(0, 1fr); gap:14px; padding:11px 16px; }
+.context-row + .context-row { border-top:1.5px solid var(--ink); }
+.context-kicker { padding-top:2px; color:var(--grey); font-size:12px; font-weight:800; letter-spacing:1.6px; }
+.context-copy { min-width:0; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+.context-copy > strong { font-size:18px; line-height:1.3; }
+.goal-context .context-copy > strong { font-size:20px; }
+.context-meta { color:var(--grey); font-size:13px; white-space:nowrap; }
+.run-context[data-status="running"] .now-context { box-shadow:inset 4px 0 #18a62b; }
+.run-context[data-status="completed"] .now-context { background:#f1faef; }
+.caption { flex-basis:100%; margin:0; display:flex; gap:10px; align-items:baseline; color:#333; font-size:15px; }
+.caption::before { content:"Latest"; color:var(--grey); font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
+.caption .step { color:var(--grey); font-size:12px; white-space:nowrap; }
 .caption.swap .text { animation:fadein .45s var(--ease); }
 @keyframes fadein { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+
+@media (max-width:760px) {
+  .context-row { grid-template-columns:1fr; gap:4px; }
+  .context-kicker { padding-top:0; }
+  .context-copy { gap:5px; }
+  .context-meta { flex-basis:100%; }
+}
 
 /* stage */
 #stage { position:relative; border:2.5px solid var(--ink); background:var(--bg); min-height:300px; }
@@ -446,7 +464,7 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 .space-tools button:last-child { border-right-width:2px; font-size:13px; }
 /* rounded containers */
 :root { --r-lg:14px; --r-md:10px; --r-sm:8px; }
-.box, .caption, #stage { border-radius:var(--r-lg); overflow:hidden; }
+.box, .run-context, #stage { border-radius:var(--r-lg); overflow:hidden; }
 #stage { overflow:hidden; }
 button, select, input:not([type=range]), textarea { border-radius:var(--r-sm); }
 .views button { border-radius:0; }

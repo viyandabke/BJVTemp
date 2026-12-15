@@ -42,7 +42,8 @@ Pick one with the buttons at the top. The choice is remembered.
 - **Hover or click** any shape or card for its black card. Click pins it; Esc closes.
 - **Play** (or Space) replays the run. It slows down on the important steps.
   Arrow keys step one event. Click a line in **What happened** to jump there.
-- The caption above the view says what just happened in one sentence.
+- The Goal / Now panel above every view keeps the objective, current work counts,
+  and latest important event visible while you move between views.
 - **So far** counts plans, how many were stopped before any subagent started,
   how many passed, and how many memory lookups returned an earlier finding.
 - Runs: **Sample** is recorded from the runtime's test harness (fake agents,
@@ -61,7 +62,7 @@ Pick one with the buttons at the top. The choice is remembered.
 
 ## Known gaps
 
-- No automated tests yet.
+- The shared run-context summary is covered by `node --test apps/web/model.test.js`.
 - Events are read from sequence 0 on every open, which is fine for demo-sized runs.
 - A fused candidate with no team (as in the fixture) is listed on the goal card but not drawn.
 - `reviewDiscovery` and `forkCandidate` are not offered because the API has no endpoints for them yet.

@@ -323,6 +323,14 @@ function drawStory(state) {
   app.lastTally = Object.fromEntries(lines.map(([k, n]) => [k, n]));
 }
 
+function drawContext(state) {
+  const context = M.runContext(state);
+  $("goal-objective").textContent = context.objective;
+  $("goal-meta").textContent = context.goalMeta;
+  $("now-summary").textContent = context.nowText;
+  $("run-context").dataset.status = context.status;
+}
+
 function drawCaption() {
   const cap = $("caption"); const n = app.events.length;
   let i = app.cursor - 1;
@@ -465,7 +473,7 @@ function render() {
   withFlip(() => app.view.update(state, ctx));
   drawFindings(state, ctx);
   drawHow(state);
-  drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state); drawAgentBar(state);
+  drawKey(state); drawStory(state); drawContext(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state); drawAgentBar(state);
   if (app.unknown.size) setConn(`Unknown event types: ${[...app.unknown].join(", ")}`, "error");
 }
 
