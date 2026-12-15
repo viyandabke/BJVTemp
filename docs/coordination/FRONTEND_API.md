@@ -45,7 +45,8 @@ Recommended client flow: `GET /runs/{id}/graph` → render `snapshot` → open S
 ```jsonc
 {
   "run":   {"id", "status", "goal_id", "team_ids": []},
-  "nodes": [{"id", "team_id", "status", "parent_ids": [], "snapshot_id"}],          // candidates
+  "nodes": [{"id", "team_id", "status", "parent_ids": [], "snapshot_id",
+             "strategy", "assumption_keys": [], "hypotheses": []}],                    // candidates (last 3: D-017)
   "edges": [{"id", "kind": "ancestry"|"causal", "relation", "source", "target", "discovery_id"}],
   "discoveries": [{"id", "kind", "status", "summary", "verified"?}],
   "agents": [{"id", "candidate_id", "status": "running"|"leased"|"paused"|"replanned", "provider", "model"}],
@@ -70,3 +71,38 @@ agent gets `agent.paused` → a child candidate plus `agent.replanned`. In a fre
 that discovery before agents start.
 
 Live scope: 2 teams (`team-infra`, `team-performance`). Security/fusion/transfer events may not appear live.
+
+
+## Frontier mode (added after the 12:25 version; on `main` since `4bd2527`, still behind a flag)
+
+Start with `scripts/demo_run.py --start --mode frontier` (live proposal agents), or add
+`--proposals workloads/kvstore/example_proposals.json` for the worked example. **Scripted proposals:** if
+`run.completed.summary` or a `candidate.status_changed` reason contains `scripted proposals, live execution`,
+show that label: only the propose step was scripted. Reactive mode, the default, is unchanged.
+
+**New on `candidate.created`** (optional and additive, so older events don't have them; see D-017):
+- `strategy`: the proposal's short name (e.g. `I1`), or `null` when a team produced no valid proposal.
+- `assumption_keys`: registered predicates the strategy declared it relies on (e.g. `kv.batch_write.atomic`).
+  These are the only things that can prune it.
+- `hypotheses`: free-text assumptions, plus `unregistered claim (...)` entries. Show them, but they never prune.
+
+**Lifecycle of a frontier candidate** (every step is a real event):
+`candidate.created` (status `proposed`) → `candidate.status_changed` → `queued` (reason names the strategy, what it
+relies on, and the queue policy) → `agent.leased` + status → `leased` → `agent.started` + status → `exploring`
+→ `evaluating` → `validated` | `failed`. Two other paths:
+- **Pruned before start:** `impact.analyzed` (`proposed_actions[cid] = "prune_before_start"`) → `frontier.pruned`
+  `{candidate_ids, discovery_id, reason}` → status `queued` → `pruned`. **There is never an `agent.started` for a pruned
+  candidate.** In the graph it's a `causal` edge, relation `pruned`, from the discovery.
+- **Running and contradicted:** `agent.paused` → child `candidate.created` (status `queued`, same `strategy`, parent edge)
+  → the child is leased first → `agent.replanned` after it starts.
+
+**Queue:** at most `max_concurrency` (default 2) candidates run at once. The order is round-robin by team in each team's
+proposal order. That's a simplified frontier, not MAP-Elites. Don't label it otherwise.
+
+**Run summary:** `run.completed.summary` reads `frontier run (<source>): N of M candidates pruned before start; ...`.
+It's a count, not tokens saved.
+
+**What to highlight:** the strategy and declared predicate keys on each node. A pruned node that never got an
+agent. A node relying only on `kv.increment.atomic` that keeps running when `kv.batch_write.atomic` is refuted
+(precision). In a fresh run with Cognee: `memory.recalled` → `constraint.verified` (verifier
+`deterministic-verifier:preflight`) → `frontier.pruned`, all before the first `agent.started`.
