@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="banner" hidden></div>
+<main>
+  <aside>
+    <section class="box" id="key">
+      <h2>KEY</h2>
+      <ul id="key-rows"></ul>
+    </section>
+
+    <section class="box">
+      <h2>RUN</h2>
+      <form id="open-form">
+        <label>Server <input id="api" spellcheck="false"></label>
+        <label>Run ID <input id="run" spellcheck="false"></label>
+        <button type="submit">Open run</button>
+      </form>
+      <p id="status" class="status">Not connected.</p>
+      <button id="pause-run" type="button" disabled>Pause run</button>
+    </section>
+
+    <section class="box">
+      <h2>NEW RUN</h2>
+      <form id="start-form">
+        <label>Objective <textarea id="objective" rows="3" placeholder="What should the teams build?"></textarea></label>
+        <button type="submit">Start run</button>
+      </form>
+      <p id="start-status" class="status"></p>
+    </section>
+  </aside>
+
+  <div id="right">
+    <div id="stage">
+      <svg id="map" viewBox="0 0 1100 790" role="img" aria-label="Goal map"></svg>
+      <div id="card" hidden></div>
+      <p id="empty">Open a run to see its map.</p>
+    </div>
+
+    <div id="replay">
+      <button id="play" type="button" disabled>Play</button>
+      <input id="scrub" type="range" min="0" max="0" value="0" disabled>
+      <span id="scrub-label">0 / 0</span>
+      <button id="latest" type="button" disabled>Latest</button>
+    </div>
+
+    <section id="log-wrap">
+      <h2>What happened</h2>
+      <ol id="log"></ol>
+    </section>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
