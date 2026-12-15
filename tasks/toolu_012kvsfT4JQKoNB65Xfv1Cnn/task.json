@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_012kvsfT4JQKoNB65Xfv1Cnn",
+  "agent_id": "a05aed02ea711b82b",
+  "subagent_type": "general-purpose",
+  "task_description": "Core agents: Claude Code adapter",
+  "token_usage": {
+    "input_tokens": 52,
+    "cache_creation_tokens": 70363,
+    "cache_read_tokens": 1448734,
+    "output_tokens": 33178,
+    "api_call_count": 25
+  },
+  "started_at": "2026-12-15T12:03:33.299658-08:00",
+  "completed_at": "2026-12-15T12:08:36.81914-08:00"
+}
