@@ -1,0 +1,51 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XXKPZMFTA086KFX2T4AXWP",
+  "strategy": "manual-commit",
+  "branch": "frontend-work",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "apps/web/app.js",
+    "apps/web/index.html",
+    "apps/web/model.js",
+    "apps/web/style.css"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 42,
+    "cache_creation_tokens": 34311,
+    "cache_read_tokens": 3589391,
+    "output_tokens": 13925,
+    "api_call_count": 21,
+    "subagent_tokens": {
+      "input_tokens": 8,
+      "cache_creation_tokens": 22098,
+      "cache_read_tokens": 262199,
+      "output_tokens": 19002,
+      "api_call_count": 4
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 25,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 25,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
