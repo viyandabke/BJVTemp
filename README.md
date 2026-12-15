@@ -1,10 +1,10 @@
-# Project name undecided
+# Groundhog
 
 **Track 3: Multi-Agent Teams With Shared Memory**
 
 > Traditional parallel computing shares memory. Our runtime makes parallel intelligence share discoveries.
 
-Several teams of coding agents share one Cognee memory. When one agent verifies a finding, the runtime changes what the other agents do while they are still running. A finding can pause another agent's work, prune strategies before they start, or shape the first plan of a session that starts later.
+Groundhog is a runtime in which several teams of coding agents share one Cognee memory, so no agent has to relive another agent's mistake. When one agent verifies a finding, the runtime changes what the other agents do while they are still running. A finding can pause another agent's work, prune strategies before they start, or shape the first plan of a session that starts later.
 
 > **Developer preview:** the runtime and the workload interface work, but the public API is not yet stable.
 

@@ -158,3 +158,11 @@ per-predicate discoveries, and recorded as `metrics.repair_claims_failed` plus t
 Evidence: `run-c01aaddcdae7` pruned the repair strategy `single-lock-batch-fix`. `run-cc411e19421f` (13:43–13:45, repairs
 field but no post-run check) pruned 0 of 6, but `thread-local-buffer-with-atomic-batch` claimed the repair, left
 `batch_write` non-atomic (the trusted probe gives actual_total 8 of 32), and passed. The post-run check closes that gap.
+
+## D-020 — Project name: Groundhog
+
+**Status:** accepted (team, 2026-12-15)
+
+The project is named **Groundhog**. This settles the "name undecided" placeholder in `README.md`, `CLAUDE.md`,
+`docs/SPEC.md` and `docs/PROJECT_CONTEXT.md`. `InitialSpec.md` is kept as the original specification and is not edited.
+The repository stays `viyandabke/BJVTemp`.

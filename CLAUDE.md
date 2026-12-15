@@ -1,4 +1,4 @@
-# READ FIRST — project name undecided
+# READ FIRST — Groundhog
 Build a multiplayer, memory-driven search runtime for autonomous software engineering. Read docs/SPEC.md and docs/HACKATHON.md before implementation. The live deadline announced at opening is 3:30 PM PST Dec 15, 2026 (written rules previously said 4:30; confirm extensions with organizer).
 
 ## Before coding

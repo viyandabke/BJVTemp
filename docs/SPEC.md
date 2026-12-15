@@ -1,4 +1,4 @@
-# Technical specification — name undecided
+# Technical specification — Groundhog
 Full master spec: https://docs.google.com/document/d/1KB_pTzPknL367SrgarPT40Jgf1McRpF2RiwHTpjIBY4/edit
 
 ## Problem → solution

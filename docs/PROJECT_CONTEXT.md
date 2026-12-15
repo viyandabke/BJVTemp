@@ -1,4 +1,4 @@
-# Project context — name undecided
+# Project context — Groundhog
 
 ## Canonical definition
 
