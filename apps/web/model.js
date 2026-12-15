@@ -29,7 +29,7 @@ export function emptyState() {
     runId: null, status: "not started", goalId: null, goalVersion: null,
     teams: [], candidates: new Map(), agents: new Map(), discoveries: new Map(),
     links: [], recalls: [], checkpoints: [], accepted: null, summary: null,
-    synthetic: false, scripted: false, count: 0,
+    synthetic: false, scripted: false, count: 0, objective: null, prompts: [],
   };
 }
 
@@ -84,7 +84,7 @@ export function apply(state, event) {
 
   switch (event.type) {
     case "run.started":
-      state.status = "running"; state.goalId = p.goal_id; state.goalVersion = p.goal_version;
+      state.status = "running"; state.goalId = p.goal_id; state.goalVersion = p.goal_version; state.objective = p.objective ?? state.objective;
       (p.team_ids ?? []).forEach((t) => addTeam(state, t));
       break;
     case "run.completed":
@@ -93,6 +93,8 @@ export function apply(state, event) {
       break;
     case "goal.updated":
       state.goalVersion = p.new_version;
+      if (p.objective) state.objective = p.objective;
+      state.prompts.push({ by: event.actor?.id ?? "someone", human: event.actor?.kind === "human", text: p.prompt ?? null, version: p.new_version, at: state.count });
       break;
     case "candidate.created": {
       const c = candidate(state, p.candidate_id);
@@ -169,12 +171,16 @@ export function apply(state, event) {
       (p.direct_candidate_ids ?? []).forEach((c) => link(state, p.discovery_id, c, "direct_impact"));
       (p.downstream_candidate_ids ?? []).forEach((c) => link(state, p.discovery_id, c, "downstream_impact"));
       break;
-    case "frontier.pruned":
+    case "frontier.pruned": {
+      const rec = discovery(state, p.discovery_id);
+      const m = /assumption (\S+) contradicted/.exec(p.reason ?? "");
+      if (!rec.key && m) { rec.key = m[1]; rec.kind = "negative"; }
       (p.candidate_ids ?? []).forEach((id) => {
         const c = candidate(state, id); c.status = "pruned"; c.reason = p.reason ?? c.reason;
         link(state, p.discovery_id, id, "pruned");
       });
       break;
+    }
     case "knowledge.transferred":
       link(state, p.discovery_id, p.destination_candidate_id, "knowledge_transferred");
       break;
@@ -376,4 +382,32 @@ export function linksByPair(state) {
     if (!cur || (RANK[l.relation] ?? 9) < (RANK[cur.relation] ?? 9)) best.set(k, l);
   }
   return [...best.values()];
+}
+
+// What the swarm could do next, derived only from what the run has shown so far.
+// Tests: every verified finding deserves a regression probe. Pathways: hypotheses that nothing
+// can check yet, and teams whose work all stopped.
+export function suggestions(state) {
+  const out = [];
+  for (const d of state.discoveries.values()) {
+    if (!d.verified || !d.key) continue;
+    out.push({ id: `test:${d.key}`, kind: "test", title: `Regression probe for ${d.key}`,
+      detail: `Run the counterexample for ${d.key} on every new snapshot so a later change cannot quietly reintroduce it.`, team: null, discovery: d.id });
+  }
+  const seenHyp = new Set();
+  for (const c of state.candidates.values()) {
+    if (c.assumptions.length || !c.hypotheses.length || look(state, c) === "stopped") continue;
+    const h = c.hypotheses[0]; if (seenHyp.has(h)) continue; seenHyp.add(h);
+    out.push({ id: `path:${c.id}`, kind: "pathway", title: `Make checkable: ${h}`,
+      detail: `${workLabel(c)} relies on "${h}", which no registered predicate covers yet. Registering it would let the runtime prune on it.`, team: c.team });
+    if (out.filter((x) => x.kind === "pathway").length >= 2) break;
+  }
+  for (const t of state.teams) {
+    const mine = [...state.candidates.values()].filter((c) => c.team === t);
+    if (mine.length && mine.every((c) => look(state, c) === "stopped")) {
+      out.push({ id: `team:${t}`, kind: "pathway", title: `${teamName(t)} needs a new direction`,
+        detail: `Every strategy ${teamName(t)} proposed was stopped. Ask it for strategies that avoid the refuted assumptions.`, team: t });
+    }
+  }
+  return out.slice(0, 5);
 }

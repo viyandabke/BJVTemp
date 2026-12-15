@@ -3,10 +3,16 @@ import { esc, teamColour, colourFor, GOAL_GREEN } from "./ui.js";
 import { createMapView } from "./view-map.js";
 import { createBoardView } from "./view-board.js";
 import { createBetsView } from "./view-bets.js";
+import { createSearchView } from "./view-search.js";
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = { map: createMapView, board: createBoardView, bets: createBetsView };
+const VIEWS = { search: createSearchView, map: createMapView, board: createBoardView, bets: createBetsView };
 const SAMPLE_URL = "samples/frontier-test-harness.jsonl";
+const DEMOS = {
+  "demo-reroute": "samples/walkthrough-live-contradiction.jsonl",
+  "demo-recall": "samples/walkthrough-fresh-recall.jsonl",
+  "demo-swarm": "samples/walkthrough-swarm-scale.jsonl",
+};
 const params = new URLSearchParams(location.search);
 
 const app = {
@@ -22,6 +28,7 @@ function addEvents(list) {
     if (!e || !e.event_id || app.seen.has(e.event_id)) continue;
     app.seen.add(e.event_id); app.events.push(e); added += 1;
     if (!M.KNOWN_TYPES.has(e.type)) app.unknown.add(e.type);
+    if (e.synthetic === true) app.synthetic = true;
   }
   if (!added) return;
   app.events.sort((a, b) => a.sequence - b.sequence);
@@ -76,6 +83,27 @@ function evidenceText(s) {
   return s.length > 160 ? `${s.slice(0, 159)}…` : s;
 }
 
+// Everything that happened to one agent, in order: its own session as the runtime saw it.
+function touches(e, c) {
+  const p = e.payload ?? {};
+  if (p.candidate_id === c.id || p.new_candidate_id === c.id || p.prior_candidate_id === c.id || p.destination_candidate_id === c.id) return true;
+  if ((p.candidate_ids ?? []).includes(c.id) || (p.direct_candidate_ids ?? []).includes(c.id) || (p.downstream_candidate_ids ?? []).includes(c.id)) return true;
+  if (p.query_ref === `query:${c.id}`) return true;
+  if (e.type === "discovery.learned" && c.agent && p.discovery?.discovered_by?.id === c.agent && app.final.discoveries.get(p.discovery.id)?.finder === c.id) return true;
+  return false;
+}
+function sessionHtml(c, state) {
+  const t0 = Date.parse(app.events[0]?.timestamp ?? 0);
+  const rows = app.events.slice(0, app.cursor).filter((e) => touches(e, c)).map((e) => {
+    const s = Math.max(0, Math.round((Date.parse(e.timestamp) - t0) / 1000));
+    const ts = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    const cls = e.type === "agent.output" ? "out" : M.KEY_EVENTS.has(e.type) ? "key" : "";
+    const text = e.type === "agent.output" ? plain(state, e.payload?.redacted_preview ?? "") : M.describe(e, app.final);
+    return `<li class="${cls}"><span>${ts}</span><span>${esc(text)}</span></li>`;
+  });
+  return rows.length ? `<div class="session"><h4>Session</h4><ol>${rows.join("")}</ol></div>` : "";
+}
+
 function cardHtml(sel, state) {
   if (sel.kind === "work") {
     const c = state.candidates.get(sel.id); if (!c) return null;
@@ -87,7 +115,7 @@ function cardHtml(sel, state) {
     const canPause = app.kind === "live" && app.controller && a && M.look(state, c) === "working";
     const reason = c.reason && !/^(agent (started|completed)|evaluation completed)$/.test(c.reason) ? plain(state, c.reason) : null;
     return `<h3>${esc(M.workLabel(c))}</h3><p class="sub">${esc(M.teamName(c.team))} · ${esc(M.stateWord(state, c))}</p><dl>` +
-      row("Size on the map", app.viewName === "map" ? esc(`${Math.round(M.progress(state, c) * 100)}% of the room at its spot, because it is ${M.stateWord(state, c).toLowerCase()}`) : null) +
+      row("Dot size on the map", app.viewName === "map" ? esc(`${Math.round(M.progress(state, c) * 100)}% along, because it is ${M.stateWord(state, c).toLowerCase()}`) : null) +
       row("Relies on being true", c.assumptions.length ? c.assumptions.map((k) => `<code>${esc(k)}</code>`).join("<br>") : "Nothing the runtime can check") +
       row("Also assumes", c.hypotheses.length ? `<ul>${c.hypotheses.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : null) +
       row("What happened to it", hits.length ? `<ul>${hits.join("")}</ul>` : null) +
@@ -99,7 +127,7 @@ function cardHtml(sel, state) {
       row("Replaced by", kids.length ? esc(kids.join(", ")) : null) +
       row("Subagent", a ? esc(`${a.model ?? "model unknown"}${a.provider ? ` via ${a.provider}` : ""}`) : (M.neverStarted(c) ? "None. No subagent was ever started for it." : "Not started yet")) +
       row("Latest output", c.lastOutput ? esc(plain(state, c.lastOutput)) : null) +
-      row("ID", `<code>${esc(c.id)}</code>`) + "</dl>" +
+      row("ID", `<code>${esc(c.id)}</code>`) + "</dl>" + sessionHtml(c, state) +
       (app.kind === "live" && a ? `<button type="button" data-action="pause-agent" data-id="${esc(a.id)}"${canPause ? "" : " disabled"}>Pause this subagent</button>` : "");
   }
   if (sel.kind === "finding") {
@@ -121,14 +149,20 @@ function cardHtml(sel, state) {
     const items = [...state.candidates.values()].filter((c) => c.team === sel.id);
     const g = app.viewName === "map" && app.view.geometry ? app.view.geometry().teams.find((t) => t.id === sel.id) : null;
     return `<h3>${esc(M.teamName(sel.id))}</h3><p class="sub">Team</p><dl>` +
-      row("Region size", g ? esc(`${Math.round(g.scale * 100)}% of its full outline, because it has ${g.plans} plan${g.plans === 1 ? "" : "s"}`) : null) +
+      row("Territory", g ? esc(`${Math.round(g.share * 100)}% of the finished work so far (${g.done} passed, ${g.working} running, ${g.waiting} waiting)`) : null) +
       row("Work", items.length ? `<ul>${items.map((c) => `<li>${esc(M.workLabel(c))}: ${esc(M.stateWord(state, c).toLowerCase())}</li>`).join("")}</ul>` : "Nothing proposed yet") + "</dl>";
+  }
+  if (sel.kind === "suggestion") {
+    const sg = M.suggestions(state).find((x) => x.id === sel.id); if (!sg) return null;
+    return `<h3>${esc(sg.kind === "test" ? "Suggested test" : "Possible pathway")}</h3><p class="sub">${esc(sg.title)}</p><dl>` +
+      row("Why", esc(sg.detail)) + row("Team", sg.team ? esc(M.teamName(sg.team)) : "Any") + "</dl>" +
+      `<button type="button" data-action="adopt" data-text="${esc(sg.title)}">Send as a prompt</button>`;
   }
   if (sel.kind === "goal") {
     const t = M.tally(state);
     const hits = state.recalls.filter((r) => r.ids.length).length;
     return `<h3>The goal</h3><p class="sub">${esc(state.goalId ?? "Not started")}${state.goalVersion ? `, version ${state.goalVersion}` : ""}</p><dl>` +
-      row("How this outline is drawn", app.viewName === "map" ? "The smallest outline that wraps every team's region, plus a margin. It grows when a team proposes more plans." : null) +
+      row("How this outline is drawn", app.viewName === "map" ? "Its size is set by the scope and only grows when a prompt widens the goal. Team territories fill it as work passes its checks." : null) +
       row("Run", `<code>${esc(state.runId ?? "")}</code>`) + row("State", esc(state.status)) +
       row("Teams", esc(state.teams.map(M.teamName).join(", "))) +
       row("Work", esc(`${t.total} pieces: ${t.done} passed, ${t.never} stopped before start, ${t.stopped} failed or paused, ${t.working + t.planned} still open`)) +
@@ -148,7 +182,7 @@ function drawCard(state) {
   card.hidden = false;
   card.classList.toggle("follow", !app.pinned);
   if (!app.pinned) { stage.classList.remove("docked"); placeCard(); return; }
-  if (app.viewName !== "map") { stage.classList.add("docked"); card.style.left = ""; card.style.right = "14px"; card.style.top = "14px"; return; }
+  if (app.viewName !== "map") { stage.classList.toggle("docked", app.viewName !== "search"); card.style.left = ""; card.style.right = "14px"; card.style.top = "14px"; return; }
   stage.classList.remove("docked");
   const anchor = app.view.anchorOf(sel);
   const sw = stage.clientWidth, sh = stage.clientHeight, scale = sw / app.view.width;
@@ -157,7 +191,16 @@ function drawCard(state) {
   const left = right ? sw - cw - 14 : 14;
   const top = Math.max(14, Math.min((anchor ? anchor[1] * scale : 60) - 110, sh - ch - 14));
   card.style.right = ""; card.style.left = `${left}px`; card.style.top = `${top}px`;
-  app.view.setLead(anchor ? { sel, x: (right ? left : left + cw) / scale, y: (top + 60) / scale } : null);
+  const [lx, ly] = toMapUnits(right ? left : left + cw, top + 60);
+  app.view.setLead(anchor ? { sel, x: lx, y: ly } : null);
+}
+
+// Converts stage pixels to the map's own units, using where the map's drawing actually sits.
+function toMapUnits(px, py) {
+  const svg = $("view").querySelector("svg"), stage = $("stage").getBoundingClientRect();
+  if (!svg) return [px, py];
+  const r = svg.getBoundingClientRect();
+  return [((px - (r.left - stage.left)) / r.width) * app.view.width, ((py - (r.top - stage.top)) / r.height) * (app.view.height ?? app.view.width)];
 }
 
 // While hovering, the card rides next to the cursor and the leader line runs
@@ -175,8 +218,56 @@ function placeCard() {
     const sel = app.hover, anchor = sel && app.view.anchorOf(sel), scale = sw / app.view.width;
     const edgeX = toRight ? left : left + cw;
     const edgeY = Math.max(top + 16, Math.min(my, top + ch - 16));
-    app.view.setLead(anchor ? { sel, from: [mx / scale, my / scale], x: edgeX / scale, y: edgeY / scale } : null);
+    const [ex, ey] = toMapUnits(edgeX, edgeY);
+    app.view.setLead(anchor ? { sel, from: toMapUnits(mx, my), x: ex, y: ey } : null);
   }
+}
+
+// ---------- agent navigator: team > agent ----------
+function agentList(state) {
+  return state.teams.flatMap((t) => [...state.candidates.values()].filter((c) => c.team === t).sort((a, b) => a.order - b.order));
+}
+function lookDot(state, c) {
+  const l = M.look(state, c);
+  return M.neverStarted(c) ? "never" : l;
+}
+function drawAgentBar(state) {
+  const sel = app.pinned;
+  const crumb = $("agent-pick").querySelector(".crumb");
+  if (sel?.kind === "work" && state.candidates.has(sel.id)) {
+    const c = state.candidates.get(sel.id); const a = c.agent && state.agents.get(c.agent);
+    crumb.innerHTML = `<span class="dim">${esc(M.teamName(c.team))} ›</span> <b>${esc(M.workLabel(c))}</b>${a?.model ? ` <span class="dim">· ${esc(a.model)}</span>` : ""}`;
+  } else if (sel?.kind === "team") crumb.innerHTML = `<b>${esc(M.teamName(sel.id))}</b> <span class="dim">· whole team</span>`;
+  else crumb.textContent = "All agents";
+  const list = agentList(state);
+  $("agent-prev").disabled = $("agent-next").disabled = list.length === 0;
+  $("agent-hint").hidden = Boolean(sel);
+  if (!$("agent-menu").hidden) drawAgentMenu(state);
+}
+function drawAgentMenu(state) {
+  const sel = app.pinned;
+  const html = state.teams.map((t) => {
+    const items = [...state.candidates.values()].filter((c) => c.team === t).sort((a, b) => a.order - b.order);
+    const running = items.filter((c) => M.look(state, c) === "working").length;
+    const col = teamColour(state, t);
+    return `<li class="team${sel?.kind === "team" && sel.id === t ? " on" : ""}"><button type="button" data-pick="team" data-id="${esc(t)}">` +
+      `<span class="dot" style="background:${col.dot}"></span><b>${esc(M.teamName(t))}</b><small>${items.length} agent${items.length === 1 ? "" : "s"}${running ? ` · ${running} running` : ""}</small></button>` +
+      `<ul>${items.map((c) => {
+        const a = c.agent && state.agents.get(c.agent);
+        const indent = c.parents.some((p) => state.candidates.get(p)?.team === t) ? " child" : "";
+        return `<li class="agent${indent}${sel?.kind === "work" && sel.id === c.id ? " on" : ""}"><button type="button" data-pick="work" data-id="${esc(c.id)}">` +
+          `<span class="st ${lookDot(state, c)}" style="--team-dark:${col.dark};--team:${col.fill}"></span><span class="nm">${esc(M.workLabel(c))}</span>` +
+          `<small>${esc(M.stateWord(state, c))}${a?.model ? ` · ${esc(a.model.replace(/^claude-/, ""))}` : ""}</small></button></li>`;
+      }).join("")}</ul></li>`;
+  }).join("");
+  $("agent-menu").innerHTML = `<button type="button" class="all" data-pick="none">All agents</button><ul class="tree">${html}</ul>`;
+}
+function stepAgent(dir) {
+  const state = M.reduce(app.events.slice(0, app.cursor));
+  const list = agentList(state); if (!list.length) return;
+  const i = app.pinned?.kind === "work" ? list.findIndex((c) => c.id === app.pinned.id) : -1;
+  const next = list[(i + dir + list.length) % list.length];
+  app.pinned = { kind: "work", id: next.id }; render();
 }
 
 // ---------- the rest of the page ----------
@@ -185,13 +276,24 @@ function drawKey(state) {
   const sw = (style) => `<span class="sw" style="${style}"></span>`;
   const blue = state.teams.length ? teamColour(state, state.teams[1] ?? state.teams[0]) : colourFor(1);
   const rows = {
-    map: `<li>Goal<span class="sw" style="background:${GOAL_GREEN.fill}"></span></li>${teams}
-      <li><span>Planned, not started</span>${sw(`border:2.5px dashed ${blue.dark}`)}</li>
-      <li><span>Subagent working<span class="note">grows as it gets further</span></span>${sw(`background:${blue.dark}`)}</li>
+    search: `${teams}
+      <li><span>Proposed, waiting in the queue</span>${sw("border:2.5px dashed #111;background:#fbfbfb")}</li>
+      <li><span>Subagent working<span class="note">bar moves while it runs</span></span>${sw(`background:${blue.fill};border:2.5px solid ${blue.dark}`)}</li>
       <li><span>Passed checks</span>${sw(`background:${blue.dark};outline:3px solid #111;outline-offset:-3px`)}</li>
-      <li><span>Stopped<span class="note">dashed edge: no subagent ever started</span></span>${sw(`background:repeating-linear-gradient(45deg,${blue.dark} 0 4px,${blue.fill} 4px 8px)`)}</li>
-      <li><span>Finding: a plan's assumption is false</span><span class="gem" style="background:#111"></span></li>
-      <li><span>Line: work the finding hit</span><span class="ln"></span></li>`,
+      <li><span>Paused or failed</span>${sw(`background:repeating-linear-gradient(45deg,#fff 0 4px,${blue.fill} 4px 8px);border:2.5px solid ${blue.dark}`)}</li>
+      <li><span>Pruned before start<span class="note">collapses; no subagent ever ran</span></span>${sw("border:2px dashed #999;background:#f3f3f3")}</li>
+      <li><span>Verified finding</span><span class="gem" style="background:#111"></span></li>
+      <li><span>Finding hits work<span class="note">red: refuted · amber: reassess · purple: delivered</span></span><span class="ln" style="border-top:2.5px dashed #c42b1c"></span></li>
+      <li><span>Lineage (replan)</span><span class="ln" style="border-color:#555"></span></li>`,
+    map: `<li>Goal<span class="sw" style="background:${GOAL_GREEN.fill}"></span></li>${teams}
+      <li><span>Proposed, floating<span class="note">an agent pulls it into its team</span></span><span class="dot" style="background:#fff;border:2px dashed ${blue.dark}"></span></li>
+      <li><span>Agent working<span class="note">grows as it gets further</span></span><span class="dot" style="background:${blue.dark};box-shadow:0 0 0 3px ${blue.fill}"></span></li>
+      <li><span>Passed checks</span><span class="dot" style="background:${blue.dark};border:2px solid #111"></span></li>
+      <li><span>Paused or failed</span><span class="dot" style="background:repeating-linear-gradient(45deg,${blue.dark} 0 3px,#fff 3px 6px)"></span></li>
+      <li><span>Verified finding<span class="note">pruned work pops out of the space</span></span><span class="gem" style="background:#111"></span></li>
+      <li><span>Recalled from memory</span><span class="gem" style="background:#6a35c2;border-color:#6a35c2"></span></li>
+      <li><span>Suggested test or pathway<span class="note">click to send it as a prompt</span></span><span class="dot" style="background:#fff;border:2px dashed #18a62b"></span></li>`,
+
     board: `${teams}<li><span>Columns are teams. Cards move down as work moves on.</span></li>
       <li><span>Planned</span>${sw("border:2.5px dashed #111;background:#fff")}</li>
       <li><span>Stopped</span>${sw("background:repeating-linear-gradient(45deg,#333 0 4px,#999 4px 8px)")}</li>
@@ -262,7 +364,8 @@ function drawLog() {
 
 function drawChrome(state) {
   const b = $("banner");
-  if (app.kind === "sample") { b.hidden = false; b.className = ""; b.textContent = "SAMPLE. Recorded from the runtime's test harness: fake agents, real checks and pruning. Not a live run."; }
+  if (app.kind === "demo") { b.hidden = false; b.className = ""; b.textContent = "WALKTHROUGH. A scripted example swarm; every event is marked synthetic. Not a live run."; }
+  else if (app.kind === "sample") { b.hidden = false; b.className = ""; b.textContent = "SAMPLE. Recorded from the runtime's test harness: fake agents, real checks and pruning. Not a live run."; }
   else if (app.synthetic) { b.hidden = false; b.className = ""; b.textContent = "SYNTHETIC FIXTURE. Made-up example data, not a real run."; }
   else if (state.scripted) { b.hidden = false; b.className = "scripted"; b.textContent = "Scripted proposals, live execution. Only the propose step was scripted."; }
   else b.hidden = true;
@@ -287,8 +390,6 @@ function withFlip(fn) {
   }
 }
 
-const SIZE_TABLE = [["Proposed", 42], ["Queued", 46], ["Next in line", 55], ["Subagent working", "70%, plus 2% per output, up to 86%"],
-  ["Being checked", 88], ["Passed checks", 100], ["Stopped before any subagent started", 50], ["Stopped after a subagent started", 70]];
 // The findings panel (top right of the map). Collapsible; each row opens that finding's card.
 function drawFindings(state, ctx) {
   const box = $("findings");
@@ -330,25 +431,23 @@ function placeFindingAnchors() {
 function drawHow(state) {
   const btn = $("how"), panel = $("how-panel");
   btn.hidden = app.viewName !== "map";
-  if (btn.hidden || panel.hidden) return;
+  if (btn.hidden || panel.hidden || !app.view.geometry) return;
   const g = app.view.geometry();
-  const teamRows = g.teams.map((t) => `<tr><td>${esc(M.teamName(t.id))}</td><td>${t.plans}</td><td>${Math.round(t.scale * 100)}%</td></tr>`).join("");
-  const work = [...state.candidates.values()].sort((a, b) => a.order - b.order)
-    .map((c) => `<tr><td>${esc(M.workLabel(c))}</td><td>${esc(M.teamName(c.team))}</td><td>${esc(M.stateWord(state, c))}</td><td>${Math.round(M.progress(state, c) * 100)}%</td></tr>`).join("");
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const teamRows = g.teams.map((t) => `<tr><td>${esc(M.teamName(t.id))}</td><td>${t.done}</td><td>${t.working}</td><td>${t.waiting}</td><td>${pct(t.share)}</td></tr>`).join("");
   panel.innerHTML = `
-    <h3>The green goal area</h3>
-    <p>Drawn from the run, not by hand: it is the smallest convex outline that wraps every team's region, pushed out by a margin of ${g.margin} map units. It grows when a team proposes more plans. Before any team exists it shows the outline from the original sketch.</p>
-    <h3>Team regions</h3>
-    <p>Each team keeps the outline from the sketch (later teams get a generated one) and a fixed place. Its size comes from how many plans it has proposed: 62% of the full outline with none, rising towards 95%. Regions are never allowed to touch.</p>
-    ${teamRows ? `<table><tr><th>Team</th><th>Plans</th><th>Size</th></tr>${teamRows}</table>` : ""}
-    <h3>Where each plan sits</h3>
-    <p>The page samples points inside the team's region and picks the ones furthest from the edge and from each other, so shapes and labels stay inside. Plans take those points in the order they were proposed. Plans with no team sit in green space outside every region.</p>
-    <h3>How big each plan is</h3>
-    <p>Its size is the room at its spot multiplied by how far it has got:</p>
-    <table><tr><th>State</th><th>Share of its room</th></tr>${SIZE_TABLE.map(([s, v]) => `<tr><td>${esc(s)}</td><td>${typeof v === "number" ? `${v}%` : esc(v)}</td></tr>`).join("")}</table>
-    ${work ? `<table><tr><th>Plan</th><th>Team</th><th>Now</th><th>Size</th></tr>${work}</table>` : ""}
-    <p>Each plan's outline is a six-sided shape generated from its ID, so it looks the same every time. The outline itself means nothing.</p>
-    <p class="note">Position means nothing: being nearer the centre or the edge is not progress.</p>`;
+    <h3>The green goal</h3>
+    <p>The green field is the goal. Its size is set by the scope, not by progress: it starts at a fixed size and only grows when someone sends a prompt that widens the goal (18% larger per prompt). This run has had ${g.prompts} such prompt${g.prompts === 1 ? "" : "s"}.</p>
+    <h3>Team territories</h3>
+    <p>Each team's solid territory is the work it has finished: together the territories cover up to 90% of the goal in proportion to plans that passed their checks (${g.doneAll} of ${g.liveTotal} plans still in play so far). The translucent margin around a territory is work in progress, so it widens while agents run.${g.finished ? " The run was accepted, so the territories now close the remaining gap." : ""}</p>
+    ${teamRows ? `<table><tr><th>Team</th><th>Passed</th><th>Running</th><th>Waiting</th><th>Share</th></tr>${teamRows}</table>` : ""}
+    <h3>Where each agent's dot sits</h3>
+    <p>Finished work sits inside its territory, packed from the centre outwards in the order it was proposed. Running agents sit on the territory's edge, its frontier. Proposed work floats in the open next to its team until an agent claims it and pulls it in. Work stopped before any agent started pops out of the space.</p>
+    <h3>How big each dot is</h3>
+    <p>A dot's size follows how far its work has got (proposed dots are small and hollow). Dot sizes shrink overall as the run gets bigger, so a 240-agent swarm still fits.</p>
+    <h3>Findings and memory</h3>
+    <p>Findings are listed in the panel at the top right; lines run from each one to the work it hit (red: refuted, amber: needs reassessment, purple: delivered). Purple lines to the memory store mean a finding was saved or recalled.</p>
+    <p class="note">Position inside the field means nothing on its own. Drag to pan, scroll to zoom, double-click to fit.</p>`;
 }
 
 function render() {
@@ -357,7 +456,7 @@ function render() {
   withFlip(() => app.view.update(state, ctx));
   drawFindings(state, ctx);
   drawHow(state);
-  drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state);
+  drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state); drawAgentBar(state);
   if (app.unknown.size) setConn(`Unknown event types: ${[...app.unknown].join(", ")}`, "error");
 }
 
@@ -409,6 +508,20 @@ async function openSample() {
   } catch (err) { setConn(`Could not load the sample: ${err.message}`, "error"); }
 }
 
+async function openDemo(name) {
+  reset("demo", name);
+  setConn("Loading…");
+  try {
+    const text = await (await fetch(DEMOS[name])).text();
+    app.following = false;
+    addEvents(text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)));
+    setConn(`Walkthrough · ${app.events.length} events`);
+    if (params.get("at")) { startAt(); return; }
+    app.cursor = 0; render();
+    if (params.get("autoplay") !== "0") setTimeout(() => { if (!app.timer && app.cursor === 0) $("play").click(); }, 700);
+  } catch (err) { setConn(`Could not load: ${err.message}`, "error"); }
+}
+
 async function openRun(runId) {
   reset(runId === "fixture" ? "fixture" : "live", runId);
   setConn(`Opening ${runId}…`);
@@ -441,7 +554,8 @@ async function openRun(runId) {
 function openFromForm() {
   app.api = $("api").value.trim().replace(/\/+$/, "");
   const choice = $("run-pick").value;
-  if (choice === "sample") openSample();
+  if (DEMOS[choice]) openDemo(choice);
+  else if (choice === "sample") openSample();
   else if (choice === "fixture") openRun("fixture");
   else if ($("run").value.trim()) openRun($("run").value.trim());
   else { $("run").focus(); setConn("Type a run ID first", "error"); }
@@ -451,9 +565,15 @@ function openFromForm() {
 function stopPlay() { clearTimeout(app.timer); app.timer = null; }
 function step() {
   if (app.cursor >= app.events.length) { stopPlay(); app.following = app.kind === "live"; render(); return; }
-  app.cursor += 1; render();
+  const key = (e) => e && M.KEY_EVENTS.has(e.type) && !(e.type === "memory.recalled" && !(e.payload?.discovery_ids ?? []).length);
+  // Big swarms: move several ordinary events per frame, but always stop on a key event.
+  const chunk = app.events.length > 400 ? Math.ceil(app.events.length / 160) : 1;
+  let moved = 0;
+  do { app.cursor += 1; moved += 1; } while (moved < chunk && app.cursor < app.events.length && !key(app.events[app.cursor - 1]) && !key(app.events[app.cursor]));
+  render();
   const prev = app.events[app.cursor - 1], next = app.events[app.cursor];
-  const wait = M.KEY_EVENTS.has(prev?.type) ? 1500 : next && M.KEY_EVENTS.has(next.type) ? 700 : 340;
+  if (chunk > 1 && !key(prev)) { app.timer = setTimeout(step, (key(next) ? 500 : 220) / app.speed); return; }
+  const wait = key(prev) ? 1400 : key(next) ? 600 : prev?.type === "agent.output" ? 520 : 260;
   app.timer = setTimeout(step, wait / app.speed);
 }
 
@@ -492,7 +612,7 @@ $("view").addEventListener("mousemove", (e) => {
   placeCard();
 });
 $("view").addEventListener("mouseover", (e) => {
-  const sel = pick(e.target); const next = sel?.kind === "goal" ? null : sel;
+  const sel = pick(e.target); const next = sel?.kind === "goal" || app.viewName === "map" ? null : sel;
   if (!same(next, app.hover)) { app.hover = next; if (!app.pinned) render(); }
 });
 $("view").addEventListener("mouseleave", () => { if (app.hover) { app.hover = null; if (!app.pinned) render(); } });
@@ -500,6 +620,7 @@ $("view").addEventListener("click", (e) => { const sel = pick(e.target); app.pin
 $("card").addEventListener("click", async (e) => {
   const action = e.target.dataset?.action;
   if (action === "close") { app.pinned = null; render(); }
+  if (action === "adopt") { $("prompt-text").value = e.target.dataset.text; $("prompt-text").focus(); }
   if (action === "pause-agent") {
     e.target.disabled = true;
     try { await post(`/agents/${encodeURIComponent(e.target.dataset.id)}/pause`, { reason: "Paused from the goal map" }); setCtl("Pause requested."); }
@@ -520,13 +641,37 @@ $("start-form").addEventListener("submit", async (e) => {
     setCtl(`Started ${res.run_id}.`); $("run-pick").value = "live"; $("run").hidden = false; $("run").value = res.run_id; openRun(res.run_id);
   } catch (err) { setCtl(err.message.startsWith("503") ? "The runtime has no run controller attached, so it cannot start runs. Start it with scripts/demo_run.py." : err.message, true); }
 });
+$("agent-pick").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const menu = $("agent-menu"); menu.hidden = !menu.hidden;
+  $("agent-pick").setAttribute("aria-expanded", String(!menu.hidden));
+  if (!menu.hidden) drawAgentMenu(M.reduce(app.events.slice(0, app.cursor)));
+});
+$("agent-menu").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pick]"); if (!b) return;
+  app.pinned = b.dataset.pick === "none" ? null : { kind: b.dataset.pick, id: b.dataset.id };
+  $("agent-menu").hidden = true; render();
+});
+document.addEventListener("click", (e) => { if (!e.target.closest("#agentbar")) $("agent-menu").hidden = true; });
+$("prompt-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("prompt-text").value.trim(); if (!text) return;
+  if (app.kind !== "live") { $("prompt-status").textContent = "Connect to a live runtime to send this. Prompts start a new swarm in the same project memory."; return; }
+  $("prompt-status").textContent = "Sending…";
+  try { const res = await post("/runs", { objective: text }); $("prompt-status").textContent = `Started ${res.run_id}.`; $("prompt-text").value = ""; openRun(res.run_id); }
+  catch (err) { $("prompt-status").textContent = err.message.startsWith("503") ? "The runtime has no run controller attached." : err.message; }
+});
+$("agent-prev").addEventListener("click", () => stepAgent(-1));
+$("agent-next").addEventListener("click", () => stepAgent(1));
 window.addEventListener("resize", () => { placeFindingAnchors(); drawCard(M.reduce(app.events.slice(0, app.cursor))); });
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select")) return;
   if (e.key === " ") { e.preventDefault(); $("play").click(); }
   if (e.key === "ArrowRight" && app.cursor < app.events.length) { stopPlay(); app.cursor += 1; render(); }
   if (e.key === "ArrowLeft" && app.cursor > 0) { stopPlay(); app.cursor -= 1; app.following = false; render(); }
-  if (e.key === "Escape") { app.pinned = null; render(); }
+  if (e.key === "Escape") { app.pinned = null; $("agent-menu").hidden = true; render(); }
+  if (e.key === "]" ) stepAgent(1);
+  if (e.key === "[") stepAgent(-1);
 });
 
 // Never fail silently: show page errors in the status pill.
@@ -537,8 +682,8 @@ window.addEventListener("error", (e) => setConn(`Page error: ${e.message}`, "err
 if (location.hostname === "127.0.0.1") location.replace(location.href.replace("//127.0.0.1", "//localhost"));
 $("api").value = params.get("api") ?? "http://127.0.0.1:8000";
 app.api = $("api").value;
-const firstRun = params.get("run") ?? "sample";
-$("run-pick").value = firstRun === "sample" || firstRun === "fixture" ? firstRun : "live";
+const firstRun = params.get("run") ?? "demo-reroute";
+$("run-pick").value = firstRun === "sample" || firstRun === "fixture" || DEMOS[firstRun] ? firstRun : "live";
 $("run").hidden = $("run-pick").value !== "live";
 if ($("run-pick").value === "live") $("run").value = firstRun;
 if (params.get("how") === "1") { $("how-panel").hidden = false; $("how").textContent = "Close"; }

@@ -10,6 +10,7 @@ const COLOURS = [
   { fill: "#a6e0d6", dot: "#0f8577", dark: "#0b6459" },
   { fill: "#f2b9cf", dot: "#c2306f", dark: "#97204f" },
   { fill: "#d9d9d9", dot: "#555555", dark: "#3d3d3d" },
+  { fill: "#f6c39a", dot: "#d2601a", dark: "#a54812" },
 ];
 export const colourFor = (i) => (i < 0 ? GOAL_GREEN : COLOURS[Math.min(i, COLOURS.length - 1)]);
 export const colourCount = COLOURS.length;

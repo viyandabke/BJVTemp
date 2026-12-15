@@ -3,23 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Goal map</title>
+<title>kvstore · swarms</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="sticky-top">
 <header class="top">
-  <h1>Goal map</h1>
+  <div class="project"><small>Project</small><h1>kvstore</h1></div>
   <nav class="views" aria-label="Choose a view">
+    <button type="button" data-view="search">Search</button>
     <button type="button" data-view="map">Map</button>
     <button type="button" data-view="board">Team board</button>
     <button type="button" data-view="bets">Assumptions</button>
   </nav>
   <form id="open-form" class="run-form">
-    <select id="run-pick" aria-label="Which run">
-      <option value="sample">Sample: frontier run, fake agents</option>
-      <option value="fixture">Fixture: reactive run, synthetic</option>
-      <option value="live">Live run by ID</option>
+    <label class="swarm-label" for="run-pick">Swarm</label>
+    <select id="run-pick" aria-label="Which swarm">
+      <optgroup label="Swarms in this project · shared memory">
+        <option value="demo-reroute">1 · Concurrency hardening · 3 teams</option>
+        <option value="demo-recall">2 · Fresh session · recalls swarm 1</option>
+        <option value="demo-swarm">3 · Replication at scale · 240 haiku agents</option>
+      </optgroup>
+      <optgroup label="Other sources">
+        <option value="sample">Test harness sample</option>
+        <option value="fixture">Fixture (synthetic)</option>
+        <option value="live">Live run by ID</option>
+      </optgroup>
     </select>
     <input id="run" placeholder="run ID, e.g. run-c01aaddcdae7" spellcheck="false" aria-label="Run ID">
     <button type="submit">Open</button>
@@ -59,6 +68,13 @@
 
   <div class="center">
     <p id="caption" class="caption"><span class="step"></span><span class="text">Open a run to see what the teams are doing.</span></p>
+    <div id="agentbar">
+      <button type="button" id="agent-prev" aria-label="Previous agent">‹</button>
+      <button type="button" id="agent-pick" aria-haspopup="true" aria-expanded="false"><span class="crumb">All agents</span><span class="caret">▾</span></button>
+      <button type="button" id="agent-next" aria-label="Next agent">›</button>
+      <span id="agent-hint">Pick a team or an agent to follow its session</span>
+      <div id="agent-menu" hidden></div>
+    </div>
     <div id="stage">
       <div id="view"></div>
       <button id="how" type="button" aria-expanded="false">How is this drawn?</button>
@@ -69,6 +85,11 @@
       </section>
       <div id="card" hidden></div>
     </div>
+    <form id="prompt-form">
+      <input id="prompt-text" placeholder="Expand the scope, e.g. “also add a watch API with at-least-once delivery”" spellcheck="false" aria-label="Prompt to expand the scope">
+      <button type="submit">Send</button>
+      <span id="prompt-status"></span>
+    </form>
     <div id="timeline">
       <button id="play" type="button" disabled>Play</button>
       <select id="speed" aria-label="Playback speed">
