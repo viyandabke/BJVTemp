@@ -1,6 +1,7 @@
-// View "Map": the run as a space. The goal is a green field that grows as the swarm explores.
-// Each team is a region; each agent is a dot inside its team's region, sized by how far it got.
-// Proposed work floats in the open field next to its team until an agent claims it and pulls it in.
+// View "Map": the run as a space. The goal is a green field; each team owns a slice of it.
+// A slice fills from the centre out as that team's work validates, until together they fill the goal.
+// Each piece of work is a dot in its team's slice, sized by how far it got: settled work inside,
+// running agents on the frontier, proposals in the open ground beyond.
 // Work stopped by a verified finding pops out of the space. Almost no text: hover for detail.
 import { look, neverStarted, progress, teamName, suggestions } from "./model.js";
 import { teamColour, colourFor } from "./ui.js";
@@ -39,12 +40,61 @@ function blob(cx, cy, r, seed, wobble = 0.06) {
   }
   return `${d} Z`;
 }
-const sunflower = (i, c) => { const r = c * Math.sqrt(i + 0.5), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r]; };
+// The goal's outline, as a radius multiplier at angle a. Same shape blob() draws for the goal.
+const GOAL_SEED = 0.37, GOAL_WOBBLE = 0.045;
+const goalEdge = (a) => 1 + GOAL_WOBBLE * Math.sin(a * 3 + GOAL_SEED * 6.28) + GOAL_WOBBLE * 0.6 * Math.cos(a * 2 + GOAL_SEED * 12.5);
+// A team's slice of the goal: from the centre out to r (scaled by the goal's outline), between a0 and a1.
+// Slices share edges, so together they tile the goal with no gaps and no overlaps.
+function wedge(a0, a1, r) {
+  const span = a1 - a0;
+  if (r < 0.5 || span < 1e-3) return `M${CX},${CY}Z`;
+  const full = span > Math.PI * 2 - 1e-3;
+  const steps = Math.max(2, Math.ceil(span / 0.04));
+  let d = full ? "" : `M${CX},${CY}`;
+  for (let j = 0; j <= (full ? steps - 1 : steps); j++) {
+    const a = a0 + (j / steps) * span, rr = r * goalEdge(a);
+    d += `${d ? "L" : "M"}${(CX + Math.cos(a) * rr).toFixed(1)},${(CY + Math.sin(a) * rr).toFixed(1)}`;
+  }
+  return `${d}Z`;
+}
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function createMapView() {
-  let clip, dotsG, svg, zoom, goal, regions, links, nodes, finds, memG, lead, defs, labels, sugG, promptG;
+  let clip, edgeEl, dotsG, svg, zoom, goal, regions, links, nodes, finds, memG, lead, defs, labels, sugG, promptG;
   const sugEls = new Map();
-  const regionEls = new Map(), nodeEls = new Map(), findEls = new Map(), linkEls = new Map(), labelEls = new Map();
+  const nodeEls = new Map(), findEls = new Map(), linkEls = new Map(), labelEls = new Map();
+  // Territories are tweened in polar terms (angles and radii), not by morphing path strings, so
+  // neighbouring slices keep sharing an edge while they move and nothing restarts on each render.
+  const terr = new Map();
+  let raf = 0, lastT = 0;
+  function drawTerr(tr) {
+    const { a0, a1, r, rp } = tr.cur;
+    tr.solid.setAttribute("d", wedge(a0, a1, r));
+    tr.partial.setAttribute("d", wedge(a0, a1, Math.max(r, rp)));
+  }
+  function tick(t) {
+    const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 1 / 60;
+    lastT = t;
+    const k = 1 - Math.exp(-dt / 0.24);
+    let moving = false;
+    for (const tr of terr.values()) {
+      for (const key of ["a0", "a1", "r", "rp"]) {
+        const diff = tr.tgt[key] - tr.cur[key];
+        if (Math.abs(diff) < (key[0] === "a" ? 1e-4 : 0.05)) tr.cur[key] = tr.tgt[key];
+        else { tr.cur[key] += diff * k; moving = true; }
+      }
+      drawTerr(tr);
+    }
+    raf = moving ? requestAnimationFrame(tick) : 0;
+    if (!moving) lastT = 0;
+  }
+  function animateTerr() {
+    if (reducedMotion() || typeof requestAnimationFrame !== "function") {
+      for (const tr of terr.values()) { tr.cur = { ...tr.tgt }; drawTerr(tr); }
+      return;
+    }
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
   let anchors = new Map(), leadTarget = null, scaleNow = 1, lastCount = 0;
   let vb = { x: 0, y: 0, w: W, h: H }, wrap, dragged = false;
   const setVB = () => { svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); drawLead(); };
@@ -71,7 +121,10 @@ export function createMapView() {
     zoom = el("g", { class: "sp-zoom" }, svg);
     const cp = el("clipPath", { id: "sp-goal-clip" }, defs);
     clip = el("path", {}, cp);
-    regions = el("g", { "clip-path": "url(#sp-goal-clip)" }, zoom); links = el("g", { class: "sp-links" }, zoom);
+    regions = el("g", { "clip-path": "url(#sp-goal-clip)" }, zoom);
+    // The goal's outline again, above the territories, so it still reads once they fill it.
+    edgeEl = el("path", { class: "sp-edge" }, zoom);
+    links = el("g", { class: "sp-links" }, zoom);
     nodes = el("g", {}, zoom); labels = el("g", { class: "sp-labels" }, zoom); finds = el("g", {}, zoom);
     memG = el("g", { class: "sp-mem", transform: `translate(${MEM[0]},${MEM[1]})` }, svg);
     el("ellipse", { cx: 0, cy: -12, rx: 22, ry: 7 }, memG);
@@ -106,7 +159,7 @@ export function createMapView() {
     svg.addEventListener("click", (e) => { if (dragged) { e.stopPropagation(); dragged = false; } }, true);
     svg.addEventListener("dblclick", (e) => { e.preventDefault(); fit(); });
   }
-  function unmount() { wrap?.remove(); }
+  function unmount() { if (raf) cancelAnimationFrame(raf); raf = 0; wrap?.remove(); }
 
   function update(state, ctx) {
     const teams = state.teams;
@@ -115,102 +168,106 @@ export function createMapView() {
     const s = total > 60 ? 6.5 : total > 20 ? 10 : 15;
     const hasChild = new Set(all.flatMap((c) => c.parents));
     const gone = (c) => neverStarted(c) || ((c.paused || c.status === "paused") && hasChild.has(c.id));
-    const claimed = (c) => !gone(c) && look(state, c) !== "planned";
-    const todo = (c) => !gone(c) && look(state, c) === "planned";
 
-    // ---- sizes: the green is the goal. Its size is set by the scope, and only a prompt that
-    // widens the goal makes it bigger. Team territories are what is actually implemented:
-    // they grow with validated work until together they fill the goal. ----
-    const n = Math.max(1, teams.length);
+    // ---- the goal and its territories. The green is the goal: its size is set by the scope, and
+    // only a prompt that widens the goal makes it bigger. Each team owns a slice of it, sized by the
+    // work it still has in play (stopped work no longer counts). A slice fills from the centre out
+    // with validated work; in-progress work is a translucent margin past that. Until a candidate is
+    // accepted a thin rim of the goal stays open; acceptance closes it. ----
     const G = 250 * Math.pow(1.18, state.prompts.length);
-    const liveTotal = Math.max(1, all.filter((c) => !gone(c)).length);
-    const finished = ["completed"].includes(state.status) && state.accepted;
+    const won = Boolean(state.accepted);
     const info = teams.map((t) => {
       const mine = all.filter((c) => c.team === t);
-      const done = mine.filter((c) => !gone(c) && look(state, c) === "done").length;
-      const k = mine.filter(claimed).length, q = mine.filter(todo).length;
-      return { t, mine, done, k, q };
+      const kept = mine.filter((c) => !gone(c));
+      const by = { done: 0, working: 0, planned: 0, stopped: 0 };
+      let partial = 0;
+      for (const c of kept) { const l = look(state, c); by[l] += 1; if (l === "working") partial += progress(state, c); }
+      const inPlay = by.done + by.working + by.planned;
+      // A team whose remaining work was all stopped keeps a sliver, so its stopped work stays visible.
+      const weight = inPlay || (by.stopped ? 0.5 : 0);
+      return { t, mine, kept, ...by, inPlay, partial, weight };
     });
-    const doneAll = info.reduce((x, i) => x + i.done, 0);
-    // Share of the goal each team has built. At acceptance the territories close the remaining gap.
-    const fill = finished ? 1.25 : 0.9 * (doneAll / liveTotal);
-    const D = n === 1 ? 0 : G * 0.5;
-    info.forEach((i, idx) => {
-      i.a = -Math.PI / 2 + (2 * Math.PI * idx) / n;
-      i.cx = CX + Math.cos(i.a) * D; i.cy = CY + Math.sin(i.a) * D;
-      const share = doneAll ? i.done / doneAll : 0;
-      const area = Math.PI * G * G * fill * (finished ? 1 / n + 0.15 : share);
-      i.r = Math.max(14, Math.sqrt(area / Math.PI));
-      // In-progress work: each running agent adds its progress as a translucent margin.
-      const partial = i.mine.filter((c) => !gone(c) && look(state, c) === "working").reduce((x, c) => x + progress(state, c), 0);
-      const unit = (Math.PI * G * G * 0.9) / liveTotal;
-      i.rp = finished ? i.r : Math.sqrt((Math.PI * i.r * i.r + partial * unit) / Math.PI);
-      i.cr = i.q ? s * 1.05 * Math.sqrt(i.q) + s : 0;
-      const out = i.r + i.cr + s + 14;
-      i.qx = i.cx + Math.cos(i.a) * out; i.qy = i.cy + Math.sin(i.a) * out;
-    });
-    const R = Math.max(G + 30, ...info.map((i) => D + i.r + 2 * i.cr + 30));
+    const wsum = info.reduce((x, i) => x + i.weight, 0);
+    const cap = won ? 1.03 : 0.95;
+    let edge = -Math.PI / 2;
+    for (const i of info) {
+      i.span = wsum ? (2 * Math.PI * i.weight) / wsum : 0;
+      i.a0 = edge; i.a1 = edge + i.span; i.a = edge + i.span / 2; edge = i.a1;
+      const f = i.inPlay ? i.done / i.inPlay : 0;
+      const fp = i.inPlay ? Math.min(1, (i.done + i.partial) / i.inPlay) : 0;
+      i.r = G * Math.sqrt(f) * cap; i.rp = G * Math.sqrt(fp) * cap;
+    }
+    const R = G + 64;
     const z = Math.min(1, RMAX / R);
     scaleNow = z;
     zoom.style.transform = `translate(${CX}px,${CY}px) scale(${z}) translate(${-CX}px,${-CY}px)`;
-    const goalPath = blob(CX, CY, G, 0.37, 0.045);
+    const goalPath = blob(CX, CY, G, GOAL_SEED, GOAL_WOBBLE);
     goal.style.d = `path("${goalPath}")`;
     goal.style.transform = zoom.style.transform;
     clip.style.d = `path("${goalPath}")`;
-    goal.classList.toggle("won", Boolean(finished));
-    const gp = blobPoints(CX, CY, G, 0.37, 0.045).map(([x, y]) => [CX + (x - CX) * z, CY + (y - CY) * z]);
+    edgeEl.style.d = `path("${goalPath}")`;
+    goal.classList.toggle("won", won); edgeEl.classList.toggle("won", won);
+    const gp = blobPoints(CX, CY, G, GOAL_SEED, GOAL_WOBBLE).map(([x, y]) => [CX + (x - CX) * z, CY + (y - CY) * z]);
     [...dotsG.children].forEach((c, i) => { const [x, y] = gp[i * 2]; c.style.transform = `translate(${x}px,${y}px)`; c.style.opacity = total ? 1 : 0; });
     drawSuggestions(state, G * z);
     drawPrompt(state);
-    goal.classList.toggle("won", Boolean(state.accepted));
 
-    // ---- regions and team names ----
+    // ---- territories and team names ----
     const seen = new Set();
     info.forEach((i, idx) => {
       seen.add(i.t);
-      let r = regionEls.get(i.t);
-      if (!r) {
-        const col = teamColour(state, i.t);
-        r = el("path", { class: "sp-region enter", "data-kind": "team", "data-id": i.t, fill: col.fill }, regions);
-        setTimeout(() => r.classList.remove("enter"), 700);
-        regionEls.set(i.t, r);
+      i.idx = idx;
+      const col = teamColour(state, i.t);
+      let tr = terr.get(i.t);
+      if (!tr) {
+        const partialEl = el("path", { class: "sp-partial", fill: col.fill }, regions);
+        regions.insertBefore(partialEl, regions.firstChild);
+        const solid = el("path", { class: "sp-region", "data-kind": "team", "data-id": i.t, fill: col.fill }, regions);
+        // A new slice opens from the edge its neighbour has now, so the two stay joined as they move.
+        const prev = idx ? terr.get(info[idx - 1].t) : null;
+        const start = prev ? prev.cur.a1 : -Math.PI / 2;
+        tr = { solid, partial: partialEl, cur: { a0: start, a1: start, r: 0, rp: 0 } };
+        terr.set(i.t, tr);
       }
-      r.style.d = `path("${blob(i.cx, i.cy, i.r, hash(i.t), 0.07)}")`;
-      let rp = regionEls.get(`${i.t}|p`);
-      if (!rp) { rp = el("path", { class: "sp-partial", fill: teamColour(state, i.t).fill }, regions); regions.insertBefore(rp, regions.firstChild); regionEls.set(`${i.t}|p`, rp); }
-      rp.style.d = `path("${blob(i.cx, i.cy, Math.max(i.rp, i.r), hash(i.t), 0.07)}")`;
-      r.classList.toggle("dim", Boolean(ctx.focus && !i.mine.some((c) => ctx.focus.has(c.id))));
+      tr.tgt = { a0: i.a0, a1: i.a1, r: i.r, rp: Math.max(i.r, i.rp) };
+      const dim = Boolean(ctx.focus && !i.mine.some((c) => ctx.focus.has(c.id)));
+      tr.solid.classList.toggle("dim", dim); tr.partial.classList.toggle("dim", dim);
       let lb = labelEls.get(i.t);
       if (!lb) { lb = el("text", { class: "sp-team" }, labels); labelEls.set(i.t, lb); }
       lb.textContent = teamName(i.t);
-      lb.style.transform = `translate(${i.cx}px,${i.cy - Math.min(i.r + 8, (i.k + i.done ? Math.sqrt(i.k + i.done) * s * 1.45 : 0) + s + 22)}px)`;
-      lb.style.fill = teamColour(state, i.t).dark;
-      i.idx = idx;
+      // Names sit inside the goal near its edge, on the middle of their slice, where it is widest.
+      const lr = G * goalEdge(i.a) * 0.88;
+      lb.style.transform = `translate(${(CX + Math.cos(i.a) * lr).toFixed(1)}px,${(CY + Math.sin(i.a) * lr + 4).toFixed(1)}px)`;
+      lb.style.opacity = i.weight ? 1 : 0;
+      lb.style.fill = col.dark;
     });
-    for (const [k, r] of regionEls) if (!seen.has(k.split("|")[0])) { r.remove(); regionEls.delete(k); labelEls.get(k)?.remove(); labelEls.delete(k); }
+    for (const [k, tr] of terr) if (!seen.has(k)) { tr.solid.remove(); tr.partial.remove(); terr.delete(k); labelEls.get(k)?.remove(); labelEls.delete(k); }
+    animateTerr();
 
-    // ---- agents and floating work ----
+    // ---- agents and proposed work ----
+    // Each piece of work keeps the same angle in its slice for its whole life; its distance from the
+    // centre follows its state: settled work inside, running agents on the frontier, proposals beyond.
     anchors = new Map();
     const fresh = total - lastCount;
     const quietEntrances = fresh > 40;
     const live = new Set();
+    const RANK = { done: 0, stopped: 0, working: 1, planned: 2 };
     for (const i of info) {
       const col = teamColour(state, i.t);
-      const inReg = i.mine.filter(claimed).sort((a, b) => a.order - b.order);
-      const floating = i.mine.filter(todo).sort((a, b) => a.order - b.order);
       const pos = new Map();
-      const settledIn = inReg.filter((c) => look(state, c) !== "working");
-      const front = inReg.filter((c) => look(state, c) === "working");
-      const cIn = Math.min(s * 1.45, Math.max(s * 0.9, (i.r - s) / Math.sqrt(Math.max(1, settledIn.length))));
-      settledIn.forEach((c, k) => { const [x, y] = sunflower(k, cIn); pos.set(c.id, [i.cx + x, i.cy + y]); });
-      const ring = Math.max(i.r + s + 3, (front.length * s * 2.3) / (2 * Math.PI));
-      front.forEach((c, k) => {
-        const a = i.a + Math.PI + ((k + 0.5) / front.length) * Math.PI * 2;
-        pos.set(c.id, [i.cx + Math.cos(a) * ring, i.cy + Math.sin(a) * ring]);
+      const seq = [...i.kept].sort((a, b) => RANK[look(state, a)] - RANK[look(state, b)] || a.order - b.order);
+      const slot = new Map(i.mine.map((c, k) => [c.id, k]));
+      const r0 = Math.min(G * 0.45, Math.max(G * 0.1, (2 * s + 6) / Math.max(i.span, 0.05)));
+      const r1 = G * 0.95 - s - 3;
+      seq.forEach((c, k) => {
+        const rr = Math.sqrt(r0 * r0 + ((k + 0.5) / seq.length) * Math.max(0, r1 * r1 - r0 * r0));
+        const pad = Math.min(i.span * 0.45, (s + 3) / rr);
+        const th = i.a0 + pad + ((0.5 + slot.get(c.id) * 0.618034) % 1) * Math.max(0, i.span - 2 * pad);
+        pos.set(c.id, [CX + Math.cos(th) * rr, CY + Math.sin(th) * rr]);
       });
-      floating.forEach((c, k) => { const [x, y] = sunflower(k, s * 1.05); pos.set(c.id, [i.qx + x, i.qy + y]); });
       for (const c of i.mine) {
         live.add(c.id);
+        const p = pos.get(c.id) ?? [CX, CY];
         let g = nodeEls.get(c.id);
         if (!g) {
           g = el("g", { class: "sp-node", "data-kind": "work", "data-id": c.id }, nodes);
@@ -221,11 +278,9 @@ export function createMapView() {
           el("circle", { class: "body", r: s }, fl);
           setTimeout(() => pop.classList.remove("enter"), 700);
           nodeEls.set(c.id, g);
-          // Born at the team's floating spot, so it drifts in from there.
-          g.style.transform = `translate(${i.qx}px,${i.qy}px)`;
+          g.style.transform = `translate(${p[0]}px,${p[1]}px)`;
         }
         const l = look(state, c);
-        const p = pos.get(c.id) ?? [i.cx, i.cy];
         const isGone = gone(c);
         if (!isGone) anchors.set(c.id, p);
         else if (!g.dataset.gx) { g.dataset.gx = 1; }
@@ -250,15 +305,18 @@ export function createMapView() {
     const ds = [...state.discoveries.values()].sort((a, b) => a.order - b.order);
     const dset = new Set();
     let memN = 0;
+    const perTeam = new Map();
     for (const d of ds) {
       dset.add(d.id);
       let at;
       const f = d.finder && state.candidates.get(d.finder);
-      if (d.learned && f && nodeEls.has(f.id)) {
-        const fi = info.find((x) => x.t === f.team);
-        const ang = fi ? fi.a : 0;
-        const rr = fi ? fi.r + 22 : 30;
-        at = [fi.cx + Math.cos(ang) * rr * 0.2 + Math.cos(ang - 1.2) * rr, fi.cy + Math.sin(ang) * rr * 0.2 + Math.sin(ang - 1.2) * rr];
+      const fi = d.learned && f && nodeEls.has(f.id) ? info.find((x) => x.t === f.team) : null;
+      if (fi) {
+        // Learned by a team: just outside the goal, at the leading edge of that team's slice.
+        const k = perTeam.get(fi.t) ?? 0; perTeam.set(fi.t, k + 1);
+        const ang = fi.a0 + Math.min(0.3, fi.span * 0.22) + k * 0.12;
+        const rr = G * goalEdge(ang) + 30;
+        at = [CX + Math.cos(ang) * rr, CY + Math.sin(ang) * rr];
       } else {
         // Recalled from memory: sits on the field's edge nearest the memory store.
         const k = memN++;
@@ -370,7 +428,7 @@ export function createMapView() {
     if (sel.kind === "work" && anchors.has(sel.id)) return toView(anchors.get(sel.id));
     if (sel.kind === "finding" && anchors.has(`f:${sel.id}`)) return toView(anchors.get(`f:${sel.id}`));
     if (sel.kind === "suggestion" && anchors.has(`s:${sel.id}`)) return toBase(anchors.get(`s:${sel.id}`));
-    if (sel.kind === "team") { const r = regionEls.get(sel.id); if (r) { const b = r.getBBox(); return toView([b.x + b.width / 2, b.y]); } }
+    if (sel.kind === "team") { const r = terr.get(sel.id)?.solid; if (r) { const b = r.getBBox(); return toView([b.x + b.width / 2, b.y]); } }
     return null;
   }
   function drawLead() {
