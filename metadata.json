@@ -1,0 +1,70 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XNVD62ZP617AC9Y49198XP",
+  "strategy": "manual-commit",
+  "branch": "evals",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/evals/README.md",
+    "evals/__init__.py",
+    "evals/__main__.py",
+    "evals/api.py",
+    "evals/benchmark.py",
+    "evals/cognee_probe.py",
+    "evals/evidence.py",
+    "evals/gates.py",
+    "evals/workload.py",
+    "fixtures/workloads/concurrent_kv/CONTRACT.md",
+    "fixtures/workloads/concurrent_kv/README.md",
+    "fixtures/workloads/concurrent_kv/checks.py",
+    "fixtures/workloads/concurrent_kv/environment.json",
+    "fixtures/workloads/concurrent_kv/kvsched.py",
+    "fixtures/workloads/concurrent_kv/snapshots/bypass_cheat/kv_store.py",
+    "fixtures/workloads/concurrent_kv/snapshots/fixed/kv_store.py",
+    "fixtures/workloads/concurrent_kv/snapshots/mode_cheat/kv_store.py",
+    "fixtures/workloads/concurrent_kv/snapshots/retry_cheat/kv_store.py",
+    "fixtures/workloads/concurrent_kv/snapshots/seeded/kv_store.py",
+    "fixtures/workloads/concurrent_kv/snapshots/striped/kv_store.py",
+    "tests/evals/conftest.py",
+    "tests/evals/evals_helpers.py",
+    "tests/evals/test_l0_workload_contract.py",
+    "tests/evals/test_l1_kv_functional.py",
+    "tests/evals/test_l2_counterexample.py",
+    "tests/evals/test_l3_anti_cheat.py",
+    "tests/evals/test_l4_evaluate.py",
+    "tests/evals/test_l5_verify_constraint.py",
+    "tests/evals/test_l6_impact_propagation.py",
+    "tests/evals/test_l7_gates.py",
+    "tests/evals/test_l8_benchmark.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 58,
+    "cache_creation_tokens": 116343,
+    "cache_read_tokens": 2870431,
+    "output_tokens": 63544,
+    "api_call_count": 29
+  },
+  "redaction": {
+    "replacements": 16,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 11,
+      "key_context": 3,
+      "provider_token": 2,
+      "shell_stdin": 0
+    }
+  }
+}
