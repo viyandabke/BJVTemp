@@ -6,6 +6,10 @@ Last updated: 2026-12-15 11:40 PST
 
 - Primary checkout: `main` at baseline commit `b11ea59`.
 - Foundation worktree: branch `codex/facilitation-foundation`.
+- Evaluation worktree: branch `codex/evals` at
+  `/Users/jt/.codex/worktrees/evals/BJVTemp`.
+- Frontend worktree: branch `codex/frontend` at
+  `/Users/jt/.codex/worktrees/frontend/BJVTemp`.
 - Remote: configured as `origin`; no push is authorized.
 - Entire CLI 0.14.1 is installed, authenticated, enabled for Codex, and configured to synchronize checkpoints to `origin` when pushed.
 - Baseline provenance: the user-provided scaffold and specification existed before Entire was enabled. They were committed locally as `chore: establish pre-implementation baseline`. No preexisting session provenance is claimed.
@@ -34,14 +38,18 @@ event compatibility completion.
 
 A focused Codex CLI session `01a27b2f-43b1-7f80-82c7-1d5623da42a6` reviewed and recorded the foundation contract freeze in D-007. Commit `a03a9e6` created and was inspected as Entire checkpoint `01M9XK0WYBNWPXYMD6YRT644DA`; Entire reports 0 redactions and one tracked decision file. The checkpoint has not been pushed and is not yet accessible on origin.
 
-Parallel work may begin from the published briefs once teammates branch from this foundation commit. Shared contracts are facilitator-owned and compatibility changes require a decision entry.
+Parallel work may begin immediately in the attached evaluation and frontend
+worktrees. Each branch starts from reviewed foundation commit `6ab4634` and
+has its workstream brief in `docs/coordination/`. Shared contracts are
+facilitator-owned and compatibility changes require a decision entry.
 
 ## External blockers
 
 - GitHub repository import/mirroring in the Entire web application has not been verified.
 - No push has been authorized, so checkpoint synchronization and teammate remote access are not yet proven.
 - Cognee installation and provider credentials are not yet verified.
-- Final teammate names, branches, and current implementation state are unknown.
+- Final teammate names and current implementation state are unknown; the local
+  branches and worktrees are ready for assignment.
 - The announced deadline is 3:30 PM PST unless an organizer grants an extension.
 
 ## Integration gates
