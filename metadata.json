@@ -1,0 +1,43 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XTW6R96T3ADESWF0JNZBTM",
+  "strategy": "manual-commit",
+  "branch": "evals-runtime-wiring",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "evals/__main__.py",
+    "evals/experiments/policy.py",
+    "evals/experiments/seeded.py",
+    "tests/evals/test_l14_agent_policy.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 32,
+    "cache_creation_tokens": 26517,
+    "cache_read_tokens": 2699496,
+    "output_tokens": 11537,
+    "api_call_count": 16
+  },
+  "redaction": {
+    "replacements": 81,
+    "layers": {
+      "betterleaks": 5,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 28,
+      "credentialed_uri": 0,
+      "entropy": 33,
+      "key_context": 14,
+      "provider_token": 4,
+      "shell_stdin": 0
+    }
+  }
+}
