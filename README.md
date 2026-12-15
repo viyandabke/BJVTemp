@@ -139,9 +139,10 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | Shared memory across agents and teams | ✅ One Cognee dataset per project, read and written by every agent role. |
 | Real actions | ✅ Agents edit real worktrees and trusted probes run. Pause, prune and replan happen live. |
 | Visible memory | ✅ The UI shows when each finding was saved, how many times it was recalled, and links to the work it affected. |
-| Snyk | ⚠️ We ran a dependency scan (see [Security](#security-5)). The issues are not yet fixed. |
-| Feedback | ⚠️ `record_feedback` writes corrections to Cognee, but no API route exposes it yet. |
-| MCP, ontology, checkpoint ingestion into Cognee, Entire Trails | ❌ Not built. |
+| Snyk | ✅ Dependency issues cut from 120 to 17 by upgrading Cognee to 1.6.13 with security floors. 16 of the 17 have no fixed release (see [Security](#security-5)). |
+| Memory that learns | ✅ `POST /memory/feedback` writes confirm/correct/retract verdicts into Cognee, and `GET /memory/recall` returns them in later recalls, including after a restart. |
+| App explains its own development | ✅ The D-019 checkpoint excerpt (`data/checkpoint_01M9XTVCVFPB7C4CGA1ECSSES0.md`, ID on the first line) is loaded into Cognee. `python -m scripts.checkpoint_memory ask "..."`, run from a fresh process, recalls it with its checkpoint ID. |
+| MCP, ontology, Entire Trails | ❌ Not built. |
 
 ---
 
@@ -253,7 +254,6 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
 - **Limits.**
   - Recall uses Cognee's `CHUNKS` search, not graph traversal.
   - There is no ontology and no MCP server.
-  - Feedback is written to Cognee but has no API route yet.
 
 ### Technical execution (25%)
 
@@ -297,7 +297,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
 - **Handoffs between agents.** The orchestrator went from a Codex build session to a Claude Code lead session that reviewed and merged it, and the lead role later passed between sessions.
 - **Limits.**
   - We have no Trail.
-  - Checkpoints are not fed back into the app: the `checkpoint.linked` event exists in the contract, but the runtime doesn't emit it yet.
+  - Only the D-019 checkpoint is fed back into the app (via `scripts/checkpoint_memory.py`). The runtime doesn't emit `checkpoint.linked` events yet.
   - Handoffs used written briefs, not `entire session resume`.
 
 ### Demo and storytelling (10%)
@@ -319,9 +319,9 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
   - The `no_tracked_secrets` gate passes, and a secret scan runs before every push.
   - Recalled memory is never treated as instructions.
 - **Snyk** (see [`docs/security/SNYK.md`](docs/security/SNYK.md)).
-  - The dependency scan found 120 issues: 10 critical, 67 high, 38 medium and 5 low.
-  - All of them come in through `cognee` 1.6.2's transitive dependencies or through `httpx`.
-  - None are fixed yet. Fixing them means overriding cognee's pinned versions (pillow ≥ 13, litellm ≥ 1.108), which we haven't tested against Cognee Cloud.
+  - The first dependency scan found 120 issues (10 critical, 67 high), all from `cognee` 1.6.2's transitive pins or `httpx`.
+  - **Fixed down to 17.** Cognee 1.6.13 relaxed those pins, so `requirements.txt` now requires it plus security floors (pillow ≥ 13, litellm ≥ 1.108, pypdf ≥ 7.2, filelock ≥ 4.2.12, cryptography ≥ 50). `pip check` is clean and the suite passes.
+  - Of the 17 left, 16 have no fixed release (orjson, litellm, httpx and others). Gunicorn's fix (27.0.0) is blocked by Cognee's `<24` pin, and we serve with Uvicorn.
   - Snyk Code was not enabled for the organization, so no static code scan has run.
 - **Not claimed.** Git worktrees separate files, but they are not a security sandbox.
 
@@ -329,7 +329,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
 
 ## Run it
 
-Python 3.11+ is recommended. Put `COGNEE_SERVICE_URL` and `COGNEE_API_KEY` in a gitignored `.env`; see `.env.example`. Agents run through the installed `claude` CLI.
+Python 3.11+ is recommended. On Apple Silicon use a native arm64 Python (for example `uv venv --python cpython-3.12-macos-aarch64`), because Cognee 1.6.13's lancedb and onnxruntime wheels are arm64-only on macOS. Put `COGNEE_SERVICE_URL` and `COGNEE_API_KEY` in a gitignored `.env`; see `.env.example`. Agents run through the installed `claude` CLI.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
