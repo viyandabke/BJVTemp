@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XMSW2AJCYF38M7DGBMF2Q4",
+  "strategy": "manual-commit",
+  "branch": "core",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "docs/coordination/CORE_WORKSTREAMS.md",
+    "engine/ports.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 307,
+    "cache_read_tokens": 126240,
+    "output_tokens": 1546,
+    "api_call_count": 1
+  },
+  "redaction": {
+    "replacements": 33,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 19,
+      "credentialed_uri": 0,
+      "entropy": 14,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
