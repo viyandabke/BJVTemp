@@ -380,9 +380,6 @@ $("log-noise").addEventListener("click", () => {
 });
 
 function drawChrome(state) {
-  const b = $("banner");
-  if (state.scripted && app.kind !== "demo" && app.kind !== "sample" && !app.synthetic) { b.hidden = false; b.className = "scripted"; b.textContent = "Scripted proposals, live execution. Only the propose step was scripted."; }
-  else b.hidden = true;
   $("pause-run").disabled = !(app.kind === "live" && app.controller && state.status === "running");
   document.querySelectorAll(".views button").forEach((btn) => btn.classList.toggle("on", btn.dataset.view === app.viewName));
 }

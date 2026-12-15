@@ -20,8 +20,6 @@ select, input:not([type=range]), textarea { padding:6px 8px; border:1.5px solid 
 .run-form input { width:240px; }
 .pill { font-size:14px; padding:4px 12px; border:1.5px solid var(--ink); background:#fff; white-space:nowrap; }
 .pill.live { background:#c2f5b8; } .pill.error { background:#ffd4d4; border-color:#a40000; color:#a40000; }
-#banner { background:#ffd84a; border-bottom:2px solid var(--ink); padding:8px 20px; font-weight:700; }
-#banner.scripted { background:#ffe7b3; }
 
 /* layout */
 main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
