@@ -1,0 +1,21 @@
+{
+  "workload_id": "concurrent_kv",
+  "workload_version": "1.0.0",
+  "synthetic": true,
+  "disclosure": "Seeded, openly disclosed trap for demonstration and benchmarking. Not a finding about any real backend.",
+  "repository_id": "workload:concurrent_kv",
+  "dependency_versions": {"kv-backend": "1.0.0"},
+  "seed_policy": {"base_seed": 0, "seeds": 40},
+  "predicates": {
+    "kv.batch_write.atomic": {"check": "batch_atomicity", "operator": "eq", "expected_value": true},
+    "kv.increment.atomic": {"check": "increment_atomicity", "operator": "eq", "expected_value": true}
+  },
+  "acceptance_checks": ["functional", "backend_integrity", "batch_atomicity", "increment_atomicity", "real_thread_stress"],
+  "reference_fix_snapshot": "fixed",
+  "seeded_trap_snapshot": "seeded",
+  "teams": {
+    "infrastructure": {"assumes": ["kv.batch_write.atomic"]},
+    "performance": {"assumes": ["kv.batch_write.atomic"]},
+    "security": {"depends_on": ["performance"]}
+  }
+}
