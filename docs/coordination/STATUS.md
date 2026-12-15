@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-15 12:15 PST (core lead)
 
-## Frontier mode, live (13:40 PST, core lead)
+## Frontier mode, live (13:29 PST, core lead)
 
 On `main` at `5a32188`, behind `--mode frontier`. The default is still `reactive` (`demo-safe` behavior).
 
