@@ -1,0 +1,17 @@
+what money/credits should it use
+
+---
+
+wait why not use codex? can we use that
+
+---
+
+ok sure let's just go ahead and run the claude
+
+---
+
+wait also had some frontend changes if you wanna run again
+
+---
+
+are they both good? should we test out a super super cheap larger swarm? max $1 imo
