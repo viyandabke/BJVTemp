@@ -42,7 +42,7 @@ function blob(cx, cy, r, seed, wobble = 0.06) {
 const sunflower = (i, c) => { const r = c * Math.sqrt(i + 0.5), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r]; };
 
 export function createMapView() {
-  let dotsG, svg, zoom, goal, regions, links, nodes, finds, memG, lead, defs, labels, sugG, promptG;
+  let clip, dotsG, svg, zoom, goal, regions, links, nodes, finds, memG, lead, defs, labels, sugG, promptG;
   const sugEls = new Map();
   const regionEls = new Map(), nodeEls = new Map(), findEls = new Map(), linkEls = new Map(), labelEls = new Map();
   let anchors = new Map(), leadTarget = null, scaleNow = 1, lastCount = 0;
@@ -69,7 +69,9 @@ export function createMapView() {
     for (let i = 0; i < 7; i++) el("circle", { r: 6.5 }, dotsG);
     sugG = el("g", { class: "sp-sugs" }, svg);
     zoom = el("g", { class: "sp-zoom" }, svg);
-    regions = el("g", {}, zoom); links = el("g", { class: "sp-links" }, zoom);
+    const cp = el("clipPath", { id: "sp-goal-clip" }, defs);
+    clip = el("path", {}, cp);
+    regions = el("g", { "clip-path": "url(#sp-goal-clip)" }, zoom); links = el("g", { class: "sp-links" }, zoom);
     nodes = el("g", {}, zoom); labels = el("g", { class: "sp-labels" }, zoom); finds = el("g", {}, zoom);
     memG = el("g", { class: "sp-mem", transform: `translate(${MEM[0]},${MEM[1]})` }, svg);
     el("ellipse", { cx: 0, cy: -12, rx: 22, ry: 7 }, memG);
@@ -116,42 +118,45 @@ export function createMapView() {
     const claimed = (c) => !gone(c) && look(state, c) !== "planned";
     const todo = (c) => !gone(c) && look(state, c) === "planned";
 
-    // ---- sizes: regions grow with the agents they hold, the field grows with everything ----
+    // ---- sizes: the green is the goal. Its size is set by the scope, and only a prompt that
+    // widens the goal makes it bigger. Team territories are what is actually implemented:
+    // they grow with validated work until together they fill the goal. ----
     const n = Math.max(1, teams.length);
+    const G = 250 * Math.pow(1.18, state.prompts.length);
+    const liveTotal = Math.max(1, all.filter((c) => !gone(c)).length);
+    const finished = ["completed"].includes(state.status) && state.accepted;
     const info = teams.map((t) => {
       const mine = all.filter((c) => c.team === t);
+      const done = mine.filter((c) => !gone(c) && look(state, c) === "done").length;
       const k = mine.filter(claimed).length, q = mine.filter(todo).length;
-      const r = Math.max(26, s * 1.45 * Math.sqrt(k) + s + 12);
-      const cr = q ? s * 1.05 * Math.sqrt(q) + s : 0;
-      return { t, mine, k, q, r, cr };
+      return { t, mine, done, k, q };
     });
-    const rmax = Math.max(26, ...info.map((i) => i.r));
-    const D = n === 1 ? 0 : Math.max(rmax * 1.15, (2 * rmax + 16) / (2 * Math.sin(Math.PI / n)));
-    let R = 120;
+    const doneAll = info.reduce((x, i) => x + i.done, 0);
+    // Share of the goal each team has built. At acceptance the territories close the remaining gap.
+    const fill = finished ? 1.25 : 0.9 * (doneAll / liveTotal);
+    const D = n === 1 ? 0 : G * 0.5;
     info.forEach((i, idx) => {
       i.a = -Math.PI / 2 + (2 * Math.PI * idx) / n;
       i.cx = CX + Math.cos(i.a) * D; i.cy = CY + Math.sin(i.a) * D;
-      const out = i.cr ? i.r + i.cr + 12 : 0;
+      const share = doneAll ? i.done / doneAll : 0;
+      const area = Math.PI * G * G * fill * (finished ? 1 / n + 0.15 : share);
+      i.r = Math.max(14, Math.sqrt(area / Math.PI));
+      i.cr = i.q ? s * 1.05 * Math.sqrt(i.q) + s : 0;
+      const out = i.r + i.cr + s + 14;
       i.qx = i.cx + Math.cos(i.a) * out; i.qy = i.cy + Math.sin(i.a) * out;
-      R = Math.max(R, D + i.r + 2 * i.cr + 26);
     });
-    if (!total) R = 70;
+    const R = Math.max(G + 30, ...info.map((i) => D + i.r + 2 * i.cr + 30));
     const z = Math.min(1, RMAX / R);
     scaleNow = z;
     zoom.style.transform = `translate(${CX}px,${CY}px) scale(${z}) translate(${-CX}px,${-CY}px)`;
-    // The field: at least big enough for the teams, and it grows with settled work until it fills the canvas.
-    const settled = all.filter((c) => gone(c) || ["done", "stopped"].includes(look(state, c))).length;
-    const frac = total ? settled / total : 0;
-    const finished = ["completed", "failed", "canceled"].includes(state.status);
-    const fieldR = finished ? 660 : Math.max(R * z + 22, 150 + frac * 330 + Math.min(total, 60) * 1.2);
-    goal.style.d = `path("${blob(CX, CY, fieldR, 0.37, 0.045)}")`;
-    const gp = blobPoints(CX, CY, fieldR, 0.37, 0.045);
-    [...dotsG.children].forEach((c, i) => {
-      const [x, y] = gp[i * 2];
-      const on = x > 8 && x < W - 8 && y > 8 && y < H - 8 && total > 0;
-      c.style.transform = `translate(${x}px,${y}px)`; c.style.opacity = on ? 1 : 0;
-    });
-    drawSuggestions(state, Math.min(fieldR, 640));
+    const goalPath = blob(CX, CY, G, 0.37, 0.045);
+    goal.style.d = `path("${goalPath}")`;
+    goal.style.transform = zoom.style.transform;
+    clip.style.d = `path("${goalPath}")`;
+    goal.classList.toggle("won", Boolean(finished));
+    const gp = blobPoints(CX, CY, G, 0.37, 0.045).map(([x, y]) => [CX + (x - CX) * z, CY + (y - CY) * z]);
+    [...dotsG.children].forEach((c, i) => { const [x, y] = gp[i * 2]; c.style.transform = `translate(${x}px,${y}px)`; c.style.opacity = total ? 1 : 0; });
+    drawSuggestions(state, G * z);
     drawPrompt(state);
     goal.classList.toggle("won", Boolean(state.accepted));
 
@@ -171,7 +176,7 @@ export function createMapView() {
       let lb = labelEls.get(i.t);
       if (!lb) { lb = el("text", { class: "sp-team" }, labels); labelEls.set(i.t, lb); }
       lb.textContent = teamName(i.t);
-      lb.style.transform = `translate(${i.cx}px,${i.cy - i.r - 8}px)`;
+      lb.style.transform = `translate(${i.cx}px,${i.cy - Math.min(i.r + 8, (i.k + i.done ? Math.sqrt(i.k + i.done) * s * 1.45 : 0) + s + 22)}px)`;
       lb.style.fill = teamColour(state, i.t).dark;
       i.idx = idx;
     });
@@ -187,7 +192,15 @@ export function createMapView() {
       const inReg = i.mine.filter(claimed).sort((a, b) => a.order - b.order);
       const floating = i.mine.filter(todo).sort((a, b) => a.order - b.order);
       const pos = new Map();
-      inReg.forEach((c, k) => { const [x, y] = sunflower(k, s * 1.45); pos.set(c.id, [i.cx + x, i.cy + y]); });
+      const settledIn = inReg.filter((c) => look(state, c) !== "working");
+      const front = inReg.filter((c) => look(state, c) === "working");
+      const cIn = Math.min(s * 1.45, Math.max(s * 0.9, (i.r - s) / Math.sqrt(Math.max(1, settledIn.length))));
+      settledIn.forEach((c, k) => { const [x, y] = sunflower(k, cIn); pos.set(c.id, [i.cx + x, i.cy + y]); });
+      const ring = Math.max(i.r + s + 3, (front.length * s * 2.3) / (2 * Math.PI));
+      front.forEach((c, k) => {
+        const a = i.a + Math.PI + ((k + 0.5) / front.length) * Math.PI * 2;
+        pos.set(c.id, [i.cx + Math.cos(a) * ring, i.cy + Math.sin(a) * ring]);
+      });
       floating.forEach((c, k) => { const [x, y] = sunflower(k, s * 1.05); pos.set(c.id, [i.qx + x, i.qy + y]); });
       for (const c of i.mine) {
         live.add(c.id);
@@ -293,7 +306,7 @@ export function createMapView() {
           setTimeout(() => dot.remove(), 1000);
         }
       }
-      ln.setAttribute("class", `sp-link ${w.cls}`); ln.style.stroke = w.col;
+      ln.setAttribute("class", `sp-link ${w.cls}${state.accepted && state.status === "completed" ? " fade" : ""}`); ln.style.stroke = w.col;
       ln.setAttribute("x1", w.a[0]); ln.setAttribute("y1", w.a[1]); ln.setAttribute("x2", w.b[0]); ln.setAttribute("y2", w.b[1]);
     }
     for (const [k, ln] of linkEls) if (!want.has(k)) { ln.remove(); linkEls.delete(k); }
