@@ -252,9 +252,11 @@ def test_demo_run_frontier_flags() -> None:
 
     args = demo_run.parse_args(["--mode", "frontier", "--proposals", str(EXAMPLE)])
     assert (args.mode, args.max_concurrency, args.proposals) == ("frontier", 2, EXAMPLE)
-    assert demo_run.parse_args([]).mode == "reactive" and demo_run.parse_args([]).max_concurrency == 3
+    # Frontier is the launcher default since 13:30 (live smoke run-c01aaddcdae7 passed); reactive stays available.
+    assert demo_run.parse_args([]).mode == "frontier" and demo_run.parse_args([]).max_concurrency == 2
+    assert demo_run.parse_args(["--mode", "reactive"]).max_concurrency == 3
     with pytest.raises(SystemExit):
-        demo_run.parse_args(["--proposals", str(EXAMPLE)])
+        demo_run.parse_args(["--mode", "reactive", "--proposals", str(EXAMPLE)])
 
 
 @pytest.mark.asyncio
@@ -274,3 +276,16 @@ async def test_outcomes_follow_declared_predicates_with_the_shipped_registry(tmp
     by_id = {p.candidate_id: name for name, p in _created(events).items()}
     outcomes = {by_id[e.payload.candidate_id]: e.payload.outcome.value for e in events if e.type == "evaluation.completed"}
     assert outcomes == {"I1": "failed", "P2": "passed", "I2": "passed"}
+
+
+@pytest.mark.asyncio
+async def test_proposal_agents_get_the_source_inline_and_enough_turns(tmp_path: Path) -> None:
+    # Live smoke run-7d5aa09d66db: both haiku proposal agents spent their 3 turns reading files
+    # (exit budget_exhausted) and never wrote proposals.
+    provider = FrontierProvider({"team-infra": _example()["team-infra"]})
+    controller, store = _orchestrator(tmp_path, provider)
+    await _run(controller, store, teams=["team-infra"])
+    proposal = next(r for r in provider.requests.values() if r.candidate_id.startswith("propose-"))
+    assert proposal.budget.turn_limit >= 6
+    assert "class KVStore" in proposal.objective
+    assert "probe" not in proposal.objective.lower()  # no answer key

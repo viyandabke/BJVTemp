@@ -73,12 +73,12 @@ that discovery before agents start.
 Live scope: 2 teams (`team-infra`, `team-performance`). Security/fusion/transfer events may not appear live.
 
 
-## Frontier mode (added after the 12:25 version; on `main` since `4bd2527`, still behind a flag)
+## Frontier mode (added after the 12:25 version; default for `scripts/demo_run.py` since 13:30)
 
-Start with `scripts/demo_run.py --start --mode frontier` (live proposal agents), or add
+Start with `scripts/demo_run.py --start` (frontier is the default; live proposal agents), or add
 `--proposals workloads/kvstore/example_proposals.json` for the worked example. **Scripted proposals:** if
 `run.completed.summary` or a `candidate.status_changed` reason contains `scripted proposals, live execution`,
-show that label: only the propose step was scripted. Reactive mode, the default, is unchanged.
+show that label: only the propose step was scripted. Use `--mode reactive` for the earlier demo-safe flow, which is unchanged.
 
 **New on `candidate.created`** (optional and additive, so older events don't have them; see D-017):
 - `strategy`: the proposal's short name (e.g. `I1`), or `null` when a team produced no valid proposal.

@@ -1,5 +1,7 @@
 # Core lead handoff (written 12:15 PST by the previous core-lead session)
 
+> **UPDATE 13:31 PST: read `docs/coordination/LEAD_HANDOFF_1330.md` first.** NEXT_PHASE steps A–D are done and on `main`; frontier is the launcher default.
+
 You are the new **core lead** for Jay. You coordinate; you do not build the orchestrator yourself.
 Submission deadline: **3:30 PM PST** (presentations 4:15). Check `date` first.
 

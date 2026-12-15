@@ -4,6 +4,9 @@ Starts the FastAPI server with the orchestrator attached as the RunController.
 Every event it serves comes from real runtime activity (``synthetic=False``);
 there is no fixture or fake-provider mode here on purpose.
 
+Default mode is ``frontier`` (since 13:30, after live smoke run-c01aaddcdae7). ``--mode reactive`` is the
+``demo-safe`` behavior. ``Orchestrator(...)`` itself still defaults to reactive for library callers and tests.
+
     .venv/bin/python scripts/demo_run.py                 # serve; start runs via POST /runs
     .venv/bin/python scripts/demo_run.py --start         # also start one run on boot
     .venv/bin/python scripts/demo_run.py --start --no-memory   # comparison run without recall
@@ -115,7 +118,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--project", default="local-project")
     p.add_argument("--no-memory", action="store_true")
     p.add_argument("--max-concurrency", type=int, default=None, help="default 3 (reactive) / 2 (frontier)")
-    p.add_argument("--mode", choices=["reactive", "frontier"], default="reactive")
+    p.add_argument("--mode", choices=["reactive", "frontier"], default="frontier",
+                   help="frontier (default since 13:30) or reactive (= demo-safe behavior)")
     p.add_argument("--proposals", type=Path, default=None, help="frontier only: scripted proposals file")
     p.add_argument("--turn-limit", type=int, default=6)
     p.add_argument("--wall-clock", type=float, default=240.0, help="per-agent seconds")

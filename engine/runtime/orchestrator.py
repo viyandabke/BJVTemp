@@ -108,7 +108,7 @@ TEAM_OBJECTIVES: dict[str, str] = {
     "team-security": "Harden KVStore input validation: reject non-string keys and non-integer values with "
     "clear errors, and add tests for them.",
 }
-PROPOSAL_BUDGET = Budget(turn_limit=3, wall_clock_seconds=90)
+PROPOSAL_BUDGET = Budget(turn_limit=6, wall_clock_seconds=120)
 PROPOSAL_TOOLS = ["Read", "Glob", "Grep", "Write"]
 MAX_STRATEGIES = 3
 FRONTIER_POLICY = "simplified frontier: round-robin by team in proposal order, not MAP-Elites"
@@ -751,11 +751,15 @@ class Orchestrator:
         """One cheap, read-only proposal agent per team at the base snapshot. Never edits code."""
         proposal_id = f"propose-{team}-{run_id.removeprefix('run-')}"
         registry = "\n".join(f"- `{key}`: {spec['description']}" for key, spec in self.predicates.items())
+        source_path = state.repo_root / "kvstore.py"
+        source = source_path.read_text()[:6000] if source_path.exists() else "(not found)"
         objective = (
             f"{state.request.objective}\n\nYOUR TEAM OBJECTIVE ({team}): {TEAM_OBJECTIVES.get(team, '')}\n\n"
-            "Do not edit code. Read the repository and propose 2-3 genuinely different strategies for this "
-            "objective. For each, declare which of these checkable predicates the strategy relies on "
-            f"(the runtime may check them):\n{registry or '(no registered predicates)'}"
+            "Do not edit code. Propose 2-3 genuinely different strategies for this objective. For each, "
+            "declare which of these checkable predicates the strategy relies on (the runtime may check them):\n"
+            f"{registry or '(no registered predicates)'}\n\n"
+            "The main module is below, so you do not need to explore the repository. Write the result file "
+            f"as your first or second action.\n\n```python\n# kvstore.py\n{source}\n```"
         )
         agent_id = f"agent-{proposal_id}"
         workspace = None
