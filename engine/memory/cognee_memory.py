@@ -98,6 +98,8 @@ class CogneeMemory:
         *,
         client: Any | None = None,
         recall_type: str = DEFAULT_RECALL_TYPE,
+        ontology_key: str | None = None,
+        ontology_path: str | Path | None = None,
     ):
         if not service_url or not api_key:
             raise MemoryConfigError("COGNEE_SERVICE_URL and COGNEE_API_KEY must both be set")
@@ -105,11 +107,16 @@ class CogneeMemory:
         self.service_url = service_url
         self.recall_type = recall_type
         if client is None:
-            from cognee.api.v1.serve.cloud_client import CloudClient
+            from engine.memory.ontology import GroundedCloudClient
 
-            client = CloudClient(service_url, api_key)
+            client = GroundedCloudClient(service_url, api_key)
         self.client = client
         self.outbox = Outbox(outbox_path)
+        # Ontology grounding: uploaded once, then every write passes its key.
+        self.ontology_key = ontology_key
+        self.ontology_path = Path(ontology_path) if ontology_path else None
+        self.ontology_status = "disabled" if not ontology_key else "pending"
+        self.ontology_error: str | None = None
 
     # ------------------------------------------------------------------ setup
 
@@ -131,6 +138,12 @@ class CogneeMemory:
             or file_vals.get("MEMORY_OUTBOX_PATH")
             or Path.cwd() / ".swarm" / "memory_outbox.sqlite"
         )
+        onto = (os.environ.get("COGNEE_ONTOLOGY") or file_vals.get("COGNEE_ONTOLOGY") or "on").lower()
+        if onto not in ("0", "off", "false", "no"):
+            from engine.memory.ontology import DEFAULT_ONTOLOGY_KEY, DEFAULT_ONTOLOGY_PATH
+
+            kwargs.setdefault("ontology_key", DEFAULT_ONTOLOGY_KEY)
+            kwargs.setdefault("ontology_path", DEFAULT_ONTOLOGY_PATH)
         return cls(url, key, outbox, **kwargs)
 
     async def close(self) -> None:
@@ -157,6 +170,28 @@ class CogneeMemory:
         ref = f"feedback:{feedback.discovery_id}:{feedback.verdict}:{abs(hash(feedback.note)) % 10**8}"
         return await self._write(dataset_name(feedback.tenant_id, feedback.project_id), ref, doc, [])
 
+    async def ensure_ontology(self) -> bool:
+        """Upload the domain ontology once (if the server lacks it). True when writes are grounded.
+
+        A failure is recorded in ``ontology_status``/``ontology_error`` and writes continue
+        ungrounded; it is never reported as grounded.
+        """
+        if self.ontology_status in ("active", "disabled", "failed"):
+            return self.ontology_status == "active"
+        try:
+            existing = await self.client.list_ontologies()
+            if self.ontology_key not in (existing or {}):
+                if self.ontology_path is None or not self.ontology_path.is_file():
+                    raise FileNotFoundError(f"ontology file not found: {self.ontology_path}")
+                await self.client.upload_ontology(
+                    self.ontology_key, self.ontology_path, "Swarm runtime engineering ontology"
+                )
+            self.ontology_status = "active"
+        except Exception as exc:  # noqa: BLE001 - surfaced via ontology_status
+            self.ontology_status = "failed"
+            self.ontology_error = _safe_error(exc, self._api_key)
+        return self.ontology_status == "active"
+
     async def _write(
         self, dataset: str, record_ref: str, document: str, source_ids: list[str]
     ) -> MemoryWriteReceipt:
@@ -165,7 +200,8 @@ class CogneeMemory:
         self.outbox.upsert(record_ref, dataset, marker, document, source_ids, PENDING_WRITE)
         started = time.perf_counter()
         try:
-            resp = await self.client.remember(document, dataset_name=dataset)
+            grounding = {"ontology_key": [self.ontology_key]} if await self.ensure_ontology() else {}
+            resp = await self.client.remember(document, dataset_name=dataset, **grounding)
         except Exception as exc:  # noqa: BLE001 - surfaced as explicit failure
             err = _safe_error(exc, self._api_key)
             self.outbox.set_state(record_ref, PENDING_WRITE, err)

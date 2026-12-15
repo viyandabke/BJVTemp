@@ -1,0 +1,49 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix sw:   <https://swarm.local/ontology#> .
+
+# Domain ontology for the swarm runtime: the engineering entities and relations the
+# memory graph should use instead of Cognee's generic ones.
+
+<https://swarm.local/ontology> a owl:Ontology ;
+    rdfs:label "Swarm runtime engineering ontology" .
+
+sw:Discovery  a owl:Class ; rdfs:label "Discovery" ;
+    rdfs:comment "A finding an agent or evaluator made about the codebase, e.g. a contradicted constraint." .
+sw:Constraint a owl:Class ; rdfs:label "Constraint" ;
+    rdfs:comment "An architecture contract or invariant the code must satisfy." .
+sw:Predicate  a owl:Class ; rdfs:subClassOf sw:Constraint ; rdfs:label "Predicate" ;
+    rdfs:comment "A deterministic, checkable statement about the code (e.g. batch_write is atomic)." .
+sw:Candidate  a owl:Class ; rdfs:label "Candidate" ;
+    rdfs:comment "One strategy attempt (a branch/snapshot) produced by an agent." .
+sw:Agent      a owl:Class ; rdfs:label "Agent" ;
+    rdfs:comment "A coding agent working a candidate." .
+sw:Team       a owl:Class ; rdfs:label "Team" ;
+    rdfs:comment "A group of agents with a shared objective, e.g. team-infra or team-performance." .
+sw:Evidence   a owl:Class ; rdfs:label "Evidence" ;
+    rdfs:comment "A test result, probe output or artifact supporting a discovery." .
+sw:Checkpoint a owl:Class ; rdfs:label "Checkpoint" ;
+    rdfs:comment "An Entire checkpoint linking a coding-agent session to a commit." .
+sw:Source     a owl:Class ; rdfs:label "Source" ;
+    rdfs:comment "An ingested document: architecture contract, incident note or design note." .
+sw:Incident   a owl:Class ; rdfs:subClassOf sw:Source ; rdfs:label "Incident" .
+sw:Decision   a owl:Class ; rdfs:label "Decision" ;
+    rdfs:comment "A recorded team decision such as D-019." .
+
+sw:discovered_by a owl:ObjectProperty ; rdfs:label "discovered_by" ;
+    rdfs:domain sw:Discovery ; rdfs:range sw:Agent .
+sw:contradicts a owl:ObjectProperty ; rdfs:label "contradicts" ;
+    rdfs:domain sw:Discovery ; rdfs:range sw:Constraint .
+sw:relies_on a owl:ObjectProperty ; rdfs:label "relies_on" ;
+    rdfs:domain sw:Candidate ; rdfs:range sw:Predicate .
+sw:repairs a owl:ObjectProperty ; rdfs:label "repairs" ;
+    rdfs:domain sw:Candidate ; rdfs:range sw:Predicate .
+sw:evidenced_by a owl:ObjectProperty ; rdfs:label "evidenced_by" ;
+    rdfs:domain sw:Discovery ; rdfs:range sw:Evidence .
+sw:recorded_in_checkpoint a owl:ObjectProperty ; rdfs:label "recorded_in_checkpoint" ;
+    rdfs:domain sw:Decision ; rdfs:range sw:Checkpoint .
+sw:member_of a owl:ObjectProperty ; rdfs:label "member_of" ;
+    rdfs:domain sw:Agent ; rdfs:range sw:Team .
+sw:works_on a owl:ObjectProperty ; rdfs:label "works_on" ;
+    rdfs:domain sw:Agent ; rdfs:range sw:Candidate .
