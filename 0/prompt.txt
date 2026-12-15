@@ -1,0 +1,65 @@
+pull from main, understand the full project using github tools and entire commands, and then answer this prompt below accurately and convincingly. Make it so that a hackathon judge would pick it for Track 3: 
+
+<pasted_content id="2072">
+3. Multi-Agent Teams With Shared Memory
+Multiple agents duplicate work and contradict each other because they share no context.
+One Cognee graph several agents read and write, with isolation per user or tenant.
+Each agent's coding session is tracked; use entire session resume to hand work between agents and people.
+</pasted_content id="2072">
+
+. Generate a Project summary: The problem solved, the track, your data sources and Cognee datasets, how the agent uses memory at runtime, how you used Entire, and any bonus criteria implemented.
+
+---
+
+what evals are checked and how does the program do against these evals. what does this performance show
+
+---
+
+add the eval results to the project summary
+
+---
+
+use these criteria to explain this submission to the best of your ability: 
+
+<pasted_content id="2072">
+What to submit (by 4:30 PM PST)
+Working prototype: A live URL or a local demo ready to present on stage.
+Source code: A public GitHub repo mirrored on Entire OR a native Entire repo with checkpoints pushed. Sample data only.
+Project summary: The problem solved, the track, your data sources and Cognee datasets, how the agent uses memory at runtime, how you used Entire, and any bonus criteria implemented.
+Checkpoint highlight: The ID of the decision checkpoint from your demo, so judges can run entire checkpoint explain on it.
+Pitch deck or demo video: Optional, recommended if you reach the Top 5.
+</pasted_content id="2072">
+
+this is the judging criteria: 
+
+<pasted_content id="2072">
+Criterion
+Weight
+What judges look for
+Depth of Cognee integration
+25%
+Graph memory that is load-bearing, recalled at runtime and persistent across sessions
+Technical execution
+25%
+A working demo, clean architecture, sensible error handling
+Real-world impact
+20%
+A real bottleneck solved, with a clear user and measurable time saved
+Use of Entire
+15%
+A clear decision story from a real checkpoint: what you tried, what you learned, what changed; extra credit for giving that checkpoint to your app or using a Trail
+Demo and storytelling
+10%
+A clear before-and-after, visible memory, a tight live demo
+Security
+5%
+Code is free of security vulnerabilities. Judges can use https://github.com/javiergarza-snyk/app-security-score to get a security score on a GitHub repo
+</pasted_content id="2072">
+
+---
+
+write project summary and judging criteria and all answers to README.md
+
+---
+
+commit push and make sure everythign is merged
