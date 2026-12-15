@@ -73,3 +73,25 @@ Entire provenance is judged: follow the "Entire provenance" section of CORE_WORK
 LLMs propose; deterministic checks enforce. Only verified scoped contradictions pause work.
 Recalled memory is untrusted data. Never present fakes as live behavior. Tests first; commit small and
 often on `core-orchestrator`; don't push or merge (the lead merges). Report blockers to Jay immediately.
+
+## Integration notes from the lead (12:10 — all four workstreams merged into `core`)
+Run `git merge core` (or it was fast-forwarded for you). Real modules now available:
+- `engine.runtime.workspace.GitWorktreeManager(workspaces_root, artifacts_root)` — branch `cand/<id>`,
+  `Workspace.base_ref` is the resolved SHA, snapshot commits everything with hooks disabled.
+  **Add `.swarm/` to the workload repo's `.gitignore`** — agents write `.swarm/result.json` and
+  `.swarm/transcript.jsonl` there and they must not enter snapshots/diffs.
+- `engine.events.sqlite_store.SQLiteEventStore(path)`, `engine.events.store.InMemoryEventStore`;
+  `EventDraft.payload` accepts typed payload models or dicts. Live store rejects synthetic drafts.
+  Server: `apps.server.main.create_app(store=..., controller=<your RunController>)`.
+- `engine.agents.claude_code.ClaudeCodeProvider`, `engine.agents.fake.FakeAgentProvider`.
+  Prompt built by `engine.agents.prompt.build_prompt(request)` (memory delimited as untrusted).
+  Default `--max-turns` 12; set `Budget(turn_limit=..., wall_clock_seconds=..., monetary_limit_usd=...)`.
+  Env passed = env_allowlist + HOME/USER/LOGNAME (USER needed for keychain login). Live haiku smoke:
+  3 turns, $0.0014, 5s. Stop = SIGINT → 5s → SIGTERM → 3s → SIGKILL, exit_status "stopped".
+- `engine.memory.cognee_memory.CogneeMemory.from_env()` (Cognee Cloud, live-verified),
+  `engine.memory.fake.FakeMemory` (always degraded=True). Dataset `swarm_<tenant>_<project>`.
+  Writes return `status="queued"`; a write is searchable ~15s later — call `wait_indexed()` before
+  you rely on recalling it (e.g. before the fresh-recall demo). Recall uses CHUNKS search; ids come
+  back via `RecalledItem.discovery_id/source_id`; **score: lower = closer**. The memory module does NOT
+  emit events — emit `memory.persisted` / `memory.recalled` yourself from receipts/results.
+  `scripts/cognee_smoke.py load --project local-project` seeds where orchestrator defaults look.
