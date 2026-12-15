@@ -319,8 +319,14 @@ export function describe(event, state) {
       return `A subagent was reserved for ${W(p.candidate_id)}.`;
     case "agent.started":
       return `A subagent (${p.model}) started on ${W(p.candidate_id)}.`;
-    case "agent.output":
-      return `${W(p.candidate_id)}: ${plain(p.redacted_preview ?? "produced output")}`;
+    case "agent.output": {
+      const pv = String(p.redacted_preview ?? "");
+      if (/^rate_limit rejected/.test(pv)) return `${W(p.candidate_id)}: the agents' account hit its usage limit (the CLI reported "rate_limit rejected"); the subagent kept going.`;
+      if (/^rate_limit /.test(pv)) return `${W(p.candidate_id)}: usage status ${pv.replace(/^rate_limit /, "")}.`;
+      if (/^ERROR Permission for this tool use was denied/.test(pv)) return `${W(p.candidate_id)}: the sandbox blocked a command (only plain python/pytest commands are allowed), so the subagent tried another way.`;
+      if (/^error_max_turns/.test(pv)) return `${W(p.candidate_id)}: the subagent used all its turns; its work goes to the checks as it is.`;
+      return `${W(p.candidate_id)}: ${plain(pv || "produced output")}`;
+    }
     case "agent.paused":
       return `The subagent on ${W(p.candidate_id)} was paused: ${plain(p.reason)}`;
     case "agent.replanned":
@@ -357,6 +363,20 @@ export function describe(event, state) {
     default:
       return `Unknown event type "${event.type}". The page does not draw it.`;
   }
+}
+
+// Agent stream bookkeeping that is real but says nothing about the work: thinking markers,
+// CLI start-up lines, turn/cost counters, the bare "permission_denied" before its ERROR line,
+// and repeats of the same usage-limit notice. Hidden from the log unless "Show all" is on.
+const NOISE = [/^thinking_tokens$/, /^init model=/, /^turns=\d+ in=/, /^permission_denied$/];
+export function noiseFlags(events) {
+  let sawLimit = false;
+  return events.map((e) => {
+    if (e.type !== "agent.output") return false;
+    const pv = String(e.payload?.redacted_preview ?? "");
+    if (/^rate_limit /.test(pv)) { const repeat = sawLimit; sawLimit = true; return repeat; }
+    return NOISE.some((re) => re.test(pv));
+  });
 }
 
 // Short plain words for the state of a piece of work.

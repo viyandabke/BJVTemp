@@ -355,12 +355,21 @@ function when(e) { const d = new Date(e.timestamp); return Number.isNaN(d.getTim
 function drawLog() {
   const log = $("log");
   if (log.childElementCount !== app.events.length) {
-    log.innerHTML = app.events.map((e, i) => `<li data-i="${i}" class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}"><span class="seq" title="${esc(`${e.timestamp} · step ${e.sequence}`)}">${esc(when(e))}</span><span>${esc(M.describe(e, app.final))}</span></li>`).join("");
+    const noise = M.noiseFlags(app.events);
+    const hidden = noise.filter(Boolean).length;
+    $("log-noise").textContent = hidden ? (log.classList.contains("all") ? `Hide ${hidden} routine agent lines` : `Show ${hidden} routine agent lines`) : "";
+    log.innerHTML = app.events.map((e, i) => `<li data-i="${i}" class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}${noise[i] ? " noise" : ""}"><span class="seq" title="${esc(`${e.timestamp} · step ${e.sequence}`)}">${esc(when(e))}</span><span>${esc(M.describe(e, app.final))}</span></li>`).join("");
   }
   [...log.children].forEach((li, i) => { li.classList.toggle("future", i >= app.cursor); li.classList.toggle("now", i === app.cursor - 1); });
   const now = log.children[app.cursor - 1];
   if (now && (now.offsetTop < log.scrollTop || now.offsetTop > log.scrollTop + log.clientHeight - 30)) log.scrollTo({ top: now.offsetTop - log.clientHeight / 2, behavior: app.timer ? "smooth" : "auto" });
 }
+
+$("log-noise").addEventListener("click", () => {
+  const log = $("log"); log.classList.toggle("all");
+  const n = log.querySelectorAll("li.noise").length;
+  $("log-noise").textContent = log.classList.contains("all") ? `Hide ${n} routine agent lines` : `Show ${n} routine agent lines`;
+});
 
 function drawChrome(state) {
   const b = $("banner");
@@ -439,8 +448,8 @@ function drawHow(state) {
     <h3>The green goal</h3>
     <p>The green field is the goal. Its size is set by the scope, not by progress: it starts at a fixed size and only grows when someone sends a prompt that widens the goal (18% larger per prompt). This run has had ${g.prompts} such prompt${g.prompts === 1 ? "" : "s"}.</p>
     <h3>Team territories</h3>
-    <p>Each team's solid territory is the work it has finished: together the territories cover up to 90% of the goal in proportion to plans that passed their checks (${g.doneAll} of ${g.liveTotal} plans still in play so far). The translucent margin around a territory is work in progress, so it widens while agents run.${g.finished ? " The run was accepted, so the territories now close the remaining gap." : ""}</p>
-    ${teamRows ? `<table><tr><th>Team</th><th>Passed</th><th>Running</th><th>Waiting</th><th>Share</th></tr>${teamRows}</table>` : ""}
+    <p>Each team owns a slice of the goal, sized by the work it still has in play (stopped work no longer counts). A slice fills from the centre outwards in proportion to its plans that passed their checks (${g.doneAll} of ${g.liveTotal} plans in play so far); the translucent margin past that is work in progress. A thin rim of the goal stays open until a candidate is accepted.${g.finished ? " A candidate was accepted, so the rim has closed." : ""}</p>
+    ${teamRows ? `<table><tr><th>Team</th><th>Passed</th><th>Running</th><th>Waiting</th><th>Slice</th></tr>${teamRows}</table>` : ""}
     <h3>Where each agent's dot sits</h3>
     <p>Finished work sits inside its territory, packed from the centre outwards in the order it was proposed. Running agents sit on the territory's edge, its frontier. Proposed work floats in the open next to its team until an agent claims it and pulls it in. Work stopped before any agent started pops out of the space.</p>
     <h3>How big each dot is</h3>
