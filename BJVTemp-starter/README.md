@@ -1,2 +1,0 @@
-# Project name undecided
-Starter scaffold only, not a completed product. Start with CLAUDE.md. The fixture is explicitly synthetic. Python 3.10+; run `pip install -r requirements.txt` and `uvicorn apps.server.main:app --reload` from root. The server is a fixture-only development API, not an agent engine. Web teammate initializes preferred frontend in apps/web. Use separate worktrees after checking Entire tracking. No dependencies installed or live agent/sponsor credentials configured by this bundle.

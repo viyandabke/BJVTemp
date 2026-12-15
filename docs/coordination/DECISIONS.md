@@ -1,0 +1,39 @@
+# Decision log
+
+Record shared-interface and facilitation decisions here. Do not rewrite history; append superseding decisions.
+
+## D-001 — Product nucleus
+
+**Status:** accepted
+
+Live targeted discovery propagation is the technical nucleus. Negative constraints, positive knowledge, and complementary implementations are all first-class signals. Constraint invalidation is the first demonstration, not the product limit.
+
+## D-002 — Enforcement boundary
+
+**Status:** accepted
+
+LLMs propose; deterministic systems enforce. A failing test is a scoped counterexample, not universal proof. Only verified contradictions automatically pause affected work. Discoveries are reversible, supersedable, and auditable.
+
+## D-003 — Canonical contracts
+
+**Status:** accepted
+
+Pydantic models are the source of truth. JSON Schema is generated, and TypeScript types are generated downstream. Runtime events use a discriminated union with server-authoritative IDs, per-run sequence numbers, timestamps, and schema versions.
+
+## D-004 — Collaboration transport
+
+**Status:** accepted for hackathon
+
+Use SSE for server-to-client runtime events and HTTP for actions. Multiple browser clients share server-authoritative state. Authentication and CRDT editing are deferred unless required for the live demo.
+
+## D-005 — Repository and provenance
+
+**Status:** accepted
+
+Normalize the downloaded scaffold into the repository root. Preserve the pre-implementation scaffold as baseline commit `b11ea59`; do not represent it as Entire-tracked agent implementation. Perform foundation work on `codex/facilitation-foundation` and do not push or merge without explicit authorization.
+
+## D-006 — Initial workload boundary
+
+**Status:** accepted
+
+Use the concurrent key-value-store trap as an evaluation environment while keeping scheduler, memory, event, and agent interfaces domain-agnostic.
