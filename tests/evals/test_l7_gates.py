@@ -28,8 +28,9 @@ def test_cognee_gate_never_fakes_a_pass(monkeypatch):
     assert gate_cognee_fresh_process_recall().status in {"skipped"}
 
 
-def test_load_bearing_gate_is_pending_until_engine_hook_exists():
-    assert gate_memory_load_bearing().status == "pending"
+def test_load_bearing_gate_never_fakes_a_pass(monkeypatch):
+    monkeypatch.delenv("EVALS_COGNEE_LIVE", raising=False)
+    assert gate_memory_load_bearing().status == "skipped"
 
 
 def test_all_gates_have_known_status():
