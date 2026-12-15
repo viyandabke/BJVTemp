@@ -16,10 +16,11 @@ Each PNG has an editable `.svg` source beside it.
 
 These files were produced on 2026-12-15 in a Claude Code session running inside
 WSL. At that time the Entire CLI was installed only on Windows, so the session
-hooks did not fire and **Entire did not record that session**. The Linux Entire
-CLI (0.14.1) was installed in WSL afterwards. The commit that adds these files
-is tracked, but the session that created them is not, and no checkpoint is
-claimed for it.
+hooks did not fire and **Entire was not recording while the files were made**.
+The Linux Entire CLI (0.14.1) was installed in WSL afterwards and the same
+conversation was resumed with hooks active. Checkpoint
+`01M9XPXHJJBRYN925CP9VDTHKA` (commit `e2e57b2`) therefore contains the full
+transcript of that conversation, captured after the fact rather than live.
 
 ## Open points for the team
 
