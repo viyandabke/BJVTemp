@@ -7,49 +7,71 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header class="top">
+  <h1>Goal map</h1>
+  <nav class="views" aria-label="Choose a view">
+    <button type="button" data-view="map">Map</button>
+    <button type="button" data-view="board">Team board</button>
+    <button type="button" data-view="bets">Assumptions</button>
+  </nav>
+  <form id="open-form" class="run-form">
+    <select id="run-pick" aria-label="Which run">
+      <option value="sample">Sample: frontier run, fake agents</option>
+      <option value="fixture">Fixture: reactive run, synthetic</option>
+      <option value="live">Live run by ID</option>
+    </select>
+    <input id="run" placeholder="run ID, e.g. run-c01aaddcdae7" spellcheck="false" aria-label="Run ID">
+    <button type="submit">Open</button>
+  </form>
+  <span id="conn" class="pill">Not connected</span>
+</header>
 <div id="banner" hidden></div>
+
 <main>
-  <aside>
-    <section class="box" id="key">
+  <aside class="left">
+    <section class="box">
       <h2>KEY</h2>
-      <ul id="key-rows"></ul>
+      <ul id="key-rows" class="key"></ul>
     </section>
-
     <section class="box">
-      <h2>RUN</h2>
-      <form id="open-form">
-        <label>Server <input id="api" spellcheck="false"></label>
-        <label>Run ID <input id="run" spellcheck="false"></label>
-        <button type="submit">Open run</button>
-      </form>
-      <p id="status" class="status">Not connected.</p>
-      <button id="pause-run" type="button" disabled>Pause run</button>
+      <h2>SO FAR</h2>
+      <div id="story"></div>
     </section>
-
     <section class="box">
-      <h2>NEW RUN</h2>
-      <form id="start-form">
-        <label>Objective <textarea id="objective" rows="3" placeholder="What should the teams build?"></textarea></label>
-        <button type="submit">Start run</button>
-      </form>
-      <p id="start-status" class="status"></p>
+      <h2>CONTROLS</h2>
+      <button id="pause-run" type="button" disabled>Pause the whole run</button>
+      <details>
+        <summary>Start a new run</summary>
+        <form id="start-form">
+          <label>Objective <textarea id="objective" rows="3" placeholder="What should the teams build?"></textarea></label>
+          <button type="submit">Start run</button>
+        </form>
+      </details>
+      <details>
+        <summary>Server</summary>
+        <label>Runtime API <input id="api" spellcheck="false"></label>
+      </details>
+      <p id="ctl-status" class="status"></p>
     </section>
   </aside>
 
-  <div id="right">
+  <div class="center">
+    <p id="caption" class="caption"><span class="step"></span><span class="text">Open a run to see what the teams are doing.</span></p>
     <div id="stage">
-      <svg id="map" viewBox="0 0 1100 790" role="img" aria-label="Goal map"></svg>
+      <div id="view"></div>
       <div id="card" hidden></div>
-      <p id="empty">Open a run to see its map.</p>
     </div>
-
-    <div id="replay">
+    <div id="timeline">
       <button id="play" type="button" disabled>Play</button>
-      <input id="scrub" type="range" min="0" max="0" value="0" disabled>
-      <span id="scrub-label">0 / 0</span>
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.5">Slow</option>
+        <option value="1" selected>Normal</option>
+        <option value="2.5">Fast</option>
+      </select>
+      <div id="track"><div id="ticks"></div><div id="head"></div><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Step"></div>
+      <span id="step-label">0 / 0</span>
       <button id="latest" type="button" disabled>Latest</button>
     </div>
-
     <section id="log-wrap">
       <h2>What happened</h2>
       <ol id="log"></ol>

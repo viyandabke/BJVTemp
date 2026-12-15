@@ -23,43 +23,41 @@ The page opens the `fixture` run first. That run is synthetic and the page says
 so in a yellow bar. To watch a real run, put its run ID in the **Run ID** box
 and press **Open run**, or open `http://localhost:5173/?run=<run id>`.
 
+## Three views
+
+Pick one with the buttons at the top. The choice is remembered.
+
+- **Map**: the owner's sketch. Goal area, a region per team, a shape per piece
+  of work that grows as it gets further. Findings sit bottom left with lines to
+  the work they hit.
+- **Team board**: a column per team. Cards move from Waiting to Being worked on
+  to Passed checks or Stopped.
+- **Assumptions**: one row per assumption a plan relies on (for example
+  `kv.batch_write.atomic`). When a verified finding proves it false, the row is
+  crossed out and every plan in it is shown stopped. This is the clearest view
+  of what the runtime does.
+
 ## Using it
 
-- **Hover or click a shape** for its black card. Click pins the card.
-- **Play / slider** steps through the run one event at a time. **Latest** jumps
-  back to the newest event; live runs follow new events on their own.
-- **What happened** lists every event in plain words. Bold lines are the ones
-  that carry the story (findings, pauses, new plans, memory).
-- **Pause run**, **Pause this subagent** and **Start run** call the API. They
-  only work when the server has a run controller attached (`scripts/demo_run.py`).
-- Click the green area for the goal card, which lists what was recalled from
-  memory.
-
-Deep link for demos: `?run=fixture&at=16&pick=agent:agent-performance` opens
-step 16 with that subagent's card. `pick` also takes `team:`, `discovery:` and
-`candidate:`.
-
-## How data becomes the picture
-
-| On the map | Comes from |
-|---|---|
-| Team regions | `run.started` team list, `candidate.created` |
-| Subagent shape | `agent.started` / `agent.leased` |
-| Shape size | Count of `agent.output`, `evaluation.completed` and `discovery.learned` for that subagent. Growth levels off. |
-| Dashed outline shape | A candidate no subagent has picked up yet |
-| Striped shape | `agent.paused`, or a candidate that was pruned, failed or canceled |
-| Black outline | Candidate validated, or accepted when the run completed |
-| Diamond | `discovery.learned` (black blocks work, white helps; dotted edge until verified) |
-| Lines from a diamond | `impact.analyzed`, `frontier.pruned`, `agent.replanned`, `knowledge.transferred` |
-
-Position on the map carries no meaning. Size is a count of finished steps, not
-a measure of quality or of how close the goal is.
+- **Hover or click** any shape or card for its black card. Click pins it; Esc closes.
+- **Play** (or Space) replays the run. It slows down on the important steps.
+  Arrow keys step one event. Click a line in **What happened** to jump there.
+- The caption above the view says what just happened in one sentence.
+- **So far** counts plans, how many were stopped before any subagent started,
+  how many passed, and how many memory lookups returned an earlier finding.
+- Runs: **Sample** is recorded from the runtime's test harness (fake agents,
+  real checks and pruning) and is labelled as such. **Fixture** is the synthetic
+  reactive run. **Live run by ID** reads the runtime API.
+- Deep link: `?run=sample&view=map&at=34&pick=work:<candidate id>`.
 
 ## Files
 
 - `index.html`, `style.css`: the page.
-- `model.js`: turns the event log into state. No DOM or network code.
-- `app.js`: layout, drawing, the API client and the controls.
+- `model.js`: turns the event log into state and plain sentences. No DOM or network code.
+- `view-map.js`, `view-board.js`, `view-bets.js`: the three views.
+- `ui.js`: shared colours and DOM helpers.
+- `app.js`: loading runs, playback, the black card, controls.
+- `samples/frontier-test-harness.jsonl`: the sample run, every event marked `synthetic: true`.
 
 ## Known gaps
 
