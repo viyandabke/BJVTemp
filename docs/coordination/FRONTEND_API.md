@@ -85,6 +85,10 @@ show that label: only the propose step was scripted. Use `--mode reactive` for t
 - `assumption_keys`: registered predicates the strategy declared it relies on (e.g. `kv.batch_write.atomic`).
   These are the only things that can prune it.
 - `hypotheses`: free-text assumptions, plus `unregistered claim (...)` entries. Show them, but they never prune.
+  They also include `repairs <key> (...)` entries: predicates the strategy says it *fixes*. Those are not in
+  `assumption_keys`, so the strategy is never pruned or paused for them. A repair that doesn't hold on the candidate's
+  snapshot FAILS it (D-019): `evaluation.completed.metrics.repair_claims_failed` and the final `candidate.status_changed`
+  reason (`claimed repair of <key> contradicted on this snapshot`).
 
 **Lifecycle of a frontier candidate** (every step is a real event):
 `candidate.created` (status `proposed`) → `candidate.status_changed` → `queued` (reason names the strategy, what it
@@ -99,7 +103,7 @@ relies on, and the queue policy) → `agent.leased` + status → `leased` → `a
 **Queue:** at most `max_concurrency` (default 2) candidates run at once. The order is round-robin by team in each team's
 proposal order. That's a simplified frontier, not MAP-Elites. Don't label it otherwise.
 
-**Run summary:** `run.completed.summary` reads `frontier run (<source>): N of M candidates pruned before start; ...`.
+**Run summary:** `run.completed.summary` reads `frontier run (<source>): N of M candidates pruned before start; <policy>; proposal agents: K of J reported usage, X input / Y output tokens, $Z CLI-reported API-price estimate` (`proposal agents: none (scripted proposals)` for scripted runs). Proposal agents have no `agent.*` events, so this is the only place their usage appears.
 It's a count, not tokens saved.
 
 **What to highlight:** the strategy and declared predicate keys on each node. A pruned node that never got an

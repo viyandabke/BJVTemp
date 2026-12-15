@@ -79,7 +79,8 @@ class FrontierProvider:
             output = None
             if self.proposals is not None and request.team_id in self.proposals:
                 output = {"strategies": self.proposals[request.team_id]}
-            return AgentRunResult(exit_status="completed", structured_output=output, usage=Usage(turns=1))
+            usage = Usage(turns=1, input_tokens=1000, output_tokens=200, monetary_cost_usd=0.01)
+            return AgentRunResult(exit_status="completed", structured_output=output, usage=usage)
         if self.strategy_of(request) in self.hold:
             stop = asyncio.create_task(self._stops[handle.agent_id].wait())
             release = asyncio.create_task(self._release.wait())
@@ -289,3 +290,82 @@ async def test_proposal_agents_get_the_source_inline_and_enough_turns(tmp_path: 
     assert proposal.budget.turn_limit >= 6
     assert "class KVStore" in proposal.objective
     assert "probe" not in proposal.objective.lower()  # no answer key
+
+
+@pytest.mark.asyncio
+async def test_a_strategy_that_repairs_a_predicate_is_not_pruned_for_it(tmp_path: Path) -> None:
+    # Live run-c01aaddcdae7: single-lock-batch-fix proposed to *repair* batch_write, declared it in
+    # relies_on, and was pruned. A repaired key is a claim to check later, never a pruning assumption.
+    from engine.ports import RecalledItem
+
+    memory = RecordingMemory()
+    memory.items.append(RecalledItem(
+        text="record_type: discovery\ndiscovery_id: discovery-prior\nkind: negative\nassumption_key: kv.batch_write.atomic\n",
+        discovery_id="discovery-prior",
+        score=0.4,
+    ))
+    proposals = {"team-performance": [
+        {"name": "fix-batch", "approach": "Hold the lock across batch_write's read-modify-write, then batch updates.",
+         "relies_on": ["kv.batch_write.atomic", "kv.increment.atomic"], "repairs": ["kv.batch_write.atomic", "kv.other"],
+         "hypotheses": []},
+        {"name": "use-batch", "approach": "Flush buffered updates with batch_write.",
+         "relies_on": ["kv.batch_write.atomic"], "hypotheses": []},
+    ]}
+    provider = FrontierProvider(proposals)
+    controller, store = _orchestrator(tmp_path, provider, memory=memory)
+    events = await _run(controller, store, teams=["team-performance"])
+    created = _created(events)
+    assert created["fix-batch"].assumption_keys == ["kv.increment.atomic"]
+    assert any("repairs kv.batch_write.atomic" in h for h in created["fix-batch"].hypotheses)
+    assert any("kv.other" in h for h in created["fix-batch"].hypotheses)
+    pruned = [e.payload for e in events if e.type == "frontier.pruned"]
+    assert [p.candidate_ids for p in pruned] == [[created["use-batch"].candidate_id]]
+    assert "fix-batch" in provider.started_strategies
+
+    # Live run-cc411e19421f: thread-local-buffer-with-atomic-batch claimed to repair batch_write, left it
+    # non-atomic, and passed. A claimed repair is checked on the candidate's own snapshot (D-019). The
+    # fake agent edits nothing, so batch_write is still broken and the candidate fails.
+    fix_id = created["fix-batch"].candidate_id
+    evaluation = next(e.payload for e in events if e.type == "evaluation.completed" and e.payload.candidate_id == fix_id)
+    assert evaluation.outcome.value == "failed"
+    assert evaluation.metrics["repair_claims_failed"] == 1.0
+    final = [e.payload for e in events if e.type == "candidate.status_changed" and e.payload.candidate_id == fix_id][-1]
+    assert final.new_status.value == "failed"
+    assert "claimed repair of kv.batch_write.atomic" in final.reason
+
+
+def test_parse_strategies_moves_repaired_keys_out_of_relies_on() -> None:
+    from engine.runtime.orchestrator import parse_strategies
+
+    strategies, problem = parse_strategies({"strategies": [
+        {"name": "a", "approach": "x", "relies_on": ["k1", "k2"], "repairs": ["k1"], "hypotheses": ["h"]},
+        {"name": "b", "approach": "y", "relies_on": ["k1"], "repairs": "not a list"},
+    ]})
+    assert problem is None
+    assert strategies[0]["relies_on"] == ["k2"] and strategies[0]["repairs"] == ["k1"]
+    assert strategies[1]["relies_on"] == ["k1"] and strategies[1]["repairs"] == []
+
+
+def test_proposal_prompt_separates_relies_on_from_repairs() -> None:
+    from engine.runtime.orchestrator import PROPOSAL_RESULT
+
+    assert '"repairs"' in PROPOSAL_RESULT
+    assert "without changing" in PROPOSAL_RESULT
+
+
+@pytest.mark.asyncio
+async def test_proposal_agent_usage_is_reported_in_the_run_summary(tmp_path: Path) -> None:
+    proposals = {team: _example()[team] for team in ("team-infra", "team-performance")}
+    controller, store = _orchestrator(tmp_path, FrontierProvider(proposals))
+    events = await _run(controller, store, teams=["team-infra", "team-performance"])
+    summary = events[-1].payload.summary
+    assert "proposal agents: 2 of 2 reported usage" in summary
+    assert "2000 input / 400 output tokens" in summary
+    assert "$0.02 CLI-reported API-price estimate" in summary
+
+
+@pytest.mark.asyncio
+async def test_scripted_runs_report_no_proposal_usage(tmp_path: Path) -> None:
+    controller, store = _orchestrator(tmp_path, FrontierProvider(None), proposals=_example())
+    events = await _run(controller, store)
+    assert "proposal agents: none (scripted proposals)" in events[-1].payload.summary

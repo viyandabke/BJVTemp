@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-15 12:15 PST (core lead)
 
+## Repairs vs. assumptions (13:50 PST by `date`, core lead)
+
+- `e79229c`: proposals list `repairs` separately from `relies_on`. A repaired key never prunes. The frontier summary now
+  reports proposal-agent tokens.
+- **`run-cc411e19421f`** (13:43–13:45, live proposals, Cognee): **0 of 6 pruned**. The pre-flight re-verified the recalled
+  `batch_write` discovery, but no strategy declared it relied on `batch_write` unchanged: 3 declared repairs, 3 avoided it.
+  `thread-local-buffer-with-atomic-batch` claimed to repair `batch_write`, left it non-atomic (trusted probe 8/32), and
+  passed. Proposal agents: 95430 input / 10314 output tokens.
+- `4d8e6bf` (D-019): an unfulfilled repair claim now FAILS the candidate. Covered by a test; not yet seen in a live run.
+- Snyk: see `docs/security/SNYK.md` (deps scanned; Snyk Code isn't enabled for the org).
+
 ## Frontier mode, live (13:29 PST, core lead)
 
 On `main`. Since 13:30, frontier is the default for `scripts/demo_run.py`; `--mode reactive` gives the `demo-safe` behavior.
