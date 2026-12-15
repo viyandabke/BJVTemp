@@ -1,34 +1,2304 @@
 {
-  "properties": {
-    "sequence": {
-      "title": "Sequence",
-      "type": "integer"
-    },
-    "run_id": {
-      "title": "Run Id",
+  "$defs": {
+    "ActorKind": {
+      "enum": [
+        "system",
+        "human",
+        "agent",
+        "evaluator"
+      ],
+      "title": "ActorKind",
       "type": "string"
     },
-    "type": {
-      "title": "Type",
-      "type": "string"
-    },
-    "payload": {
-      "additionalProperties": true,
-      "title": "Payload",
+    "ActorRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ActorKind"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "ActorRef",
       "type": "object"
     },
-    "synthetic": {
-      "default": false,
-      "title": "Synthetic",
-      "type": "boolean"
+    "AgentOutputEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AgentOutputPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent.output",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "AgentOutputEvent",
+      "type": "object"
+    },
+    "AgentOutputPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "output_ref": {
+          "title": "Output Ref",
+          "type": "string"
+        },
+        "redacted_preview": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Redacted Preview"
+        }
+      },
+      "required": [
+        "agent_id",
+        "candidate_id",
+        "output_ref"
+      ],
+      "title": "AgentOutputPayload",
+      "type": "object"
+    },
+    "AgentPausedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AgentPausedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent.paused",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "AgentPausedEvent",
+      "type": "object"
+    },
+    "AgentPausedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "safe_boundary": {
+          "title": "Safe Boundary",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agent_id",
+        "candidate_id",
+        "reason",
+        "safe_boundary"
+      ],
+      "title": "AgentPausedPayload",
+      "type": "object"
+    },
+    "AgentReplannedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AgentReplannedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent.replanned",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "AgentReplannedEvent",
+      "type": "object"
+    },
+    "AgentReplannedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "new_candidate_id": {
+          "title": "New Candidate Id",
+          "type": "string"
+        },
+        "prior_candidate_id": {
+          "title": "Prior Candidate Id",
+          "type": "string"
+        },
+        "revised_constraints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Revised Constraints",
+          "type": "array"
+        },
+        "triggering_discovery_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Triggering Discovery Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "agent_id",
+        "prior_candidate_id",
+        "new_candidate_id",
+        "triggering_discovery_ids",
+        "revised_constraints"
+      ],
+      "title": "AgentReplannedPayload",
+      "type": "object"
+    },
+    "AgentStartedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AgentStartedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent.started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "AgentStartedEvent",
+      "type": "object"
+    },
+    "AgentStartedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "candidate_id",
+        "provider",
+        "model"
+      ],
+      "title": "AgentStartedPayload",
+      "type": "object"
+    },
+    "ApplicabilityDecision": {
+      "enum": [
+        "applicable",
+        "not_applicable",
+        "unknown"
+      ],
+      "title": "ApplicabilityDecision",
+      "type": "string"
+    },
+    "ApplicabilityScope": {
+      "additionalProperties": false,
+      "properties": {
+        "component_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRef"
+          },
+          "title": "Component Refs",
+          "type": "array"
+        },
+        "dependency_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Dependency Versions",
+          "type": "object"
+        },
+        "environment_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Environment Fingerprint"
+        },
+        "evaluator_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluator Version"
+        },
+        "goal_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal Version"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "repository_id": {
+          "title": "Repository Id",
+          "type": "string"
+        },
+        "snapshot_ancestor_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Snapshot Ancestor Ids",
+          "type": "array"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "project_id",
+        "repository_id"
+      ],
+      "title": "ApplicabilityScope",
+      "type": "object"
+    },
+    "Assumption": {
+      "additionalProperties": false,
+      "properties": {
+        "applicability": {
+          "$ref": "#/$defs/ApplicabilityScope"
+        },
+        "expected_value": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "neq",
+            "lt",
+            "lte",
+            "gt",
+            "gte",
+            "contains"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/AssumptionStatus",
+          "default": "active"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "operator",
+        "expected_value",
+        "applicability"
+      ],
+      "title": "Assumption",
+      "type": "object"
+    },
+    "AssumptionStatus": {
+      "enum": [
+        "active",
+        "contradicted",
+        "superseded"
+      ],
+      "title": "AssumptionStatus",
+      "type": "string"
+    },
+    "BudgetChangedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/BudgetChangedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "budget.changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "BudgetChangedEvent",
+      "type": "object"
+    },
+    "BudgetChangedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        },
+        "target_kind": {
+          "enum": [
+            "run",
+            "team",
+            "agent"
+          ],
+          "title": "Target Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_kind",
+        "target_id",
+        "reason"
+      ],
+      "title": "BudgetChangedPayload",
+      "type": "object"
+    },
+    "CandidateCreatedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/CandidateCreatedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "candidate.created",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "CandidateCreatedEvent",
+      "type": "object"
+    },
+    "CandidateCreatedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "parent_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parent Ids",
+          "type": "array"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CandidateStatus"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "team_id",
+        "parent_ids",
+        "snapshot_id",
+        "status"
+      ],
+      "title": "CandidateCreatedPayload",
+      "type": "object"
+    },
+    "CandidateFusedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/CandidateFusedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "candidate.fused",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "CandidateFusedEvent",
+      "type": "object"
+    },
+    "CandidateFusedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "parent_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parent Ids",
+          "type": "array"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "parent_ids",
+        "snapshot_id"
+      ],
+      "title": "CandidateFusedPayload",
+      "type": "object"
+    },
+    "CandidateStatus": {
+      "enum": [
+        "proposed",
+        "queued",
+        "leased",
+        "exploring",
+        "evaluating",
+        "validated",
+        "failed",
+        "uncertain",
+        "paused",
+        "pruned",
+        "canceled"
+      ],
+      "title": "CandidateStatus",
+      "type": "string"
+    },
+    "CandidateStatusChangedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/CandidateStatusChangedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "candidate.status_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "CandidateStatusChangedEvent",
+      "type": "object"
+    },
+    "CandidateStatusChangedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "new_status": {
+          "$ref": "#/$defs/CandidateStatus"
+        },
+        "old_status": {
+          "$ref": "#/$defs/CandidateStatus"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "old_status",
+        "new_status"
+      ],
+      "title": "CandidateStatusChangedPayload",
+      "type": "object"
+    },
+    "Discovery": {
+      "additionalProperties": false,
+      "properties": {
+        "applicability": {
+          "$ref": "#/$defs/ApplicabilityScope"
+        },
+        "complementary_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRef"
+          },
+          "title": "Complementary Refs",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "contradicted_assumption": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Assumption"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "discovered_by": {
+          "$ref": "#/$defs/ResourceRef"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DiscoveryKind"
+        },
+        "status": {
+          "$ref": "#/$defs/DiscoveryStatus",
+          "default": "proposed"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "superseded_by_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Superseded By Id"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "summary",
+        "applicability",
+        "discovered_by"
+      ],
+      "title": "Discovery",
+      "type": "object"
+    },
+    "DiscoveryKind": {
+      "enum": [
+        "positive",
+        "negative",
+        "complementary"
+      ],
+      "title": "DiscoveryKind",
+      "type": "string"
+    },
+    "DiscoveryLearnedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/DiscoveryLearnedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "discovery.learned",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "DiscoveryLearnedEvent",
+      "type": "object"
+    },
+    "DiscoveryLearnedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "discovery": {
+          "$ref": "#/$defs/Discovery"
+        }
+      },
+      "required": [
+        "discovery"
+      ],
+      "title": "DiscoveryLearnedPayload",
+      "type": "object"
+    },
+    "DiscoveryStatus": {
+      "enum": [
+        "proposed",
+        "verified",
+        "disputed",
+        "superseded",
+        "retracted"
+      ],
+      "title": "DiscoveryStatus",
+      "type": "string"
+    },
+    "DiscoveryStatusChangedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/DiscoveryStatusChangedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "discovery.status_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "DiscoveryStatusChangedEvent",
+      "type": "object"
+    },
+    "DiscoveryStatusChangedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "discovery_id": {
+          "title": "Discovery Id",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "new_status": {
+          "$ref": "#/$defs/DiscoveryStatus"
+        },
+        "old_status": {
+          "$ref": "#/$defs/DiscoveryStatus"
+        },
+        "superseded_by_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Superseded By Id"
+        }
+      },
+      "required": [
+        "discovery_id",
+        "old_status",
+        "new_status",
+        "evidence_ids"
+      ],
+      "title": "DiscoveryStatusChangedPayload",
+      "type": "object"
+    },
+    "EvaluationCompletedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/EvaluationCompletedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "evaluation.completed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "EvaluationCompletedEvent",
+      "type": "object"
+    },
+    "EvaluationCompletedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "outcome": {
+          "$ref": "#/$defs/EvaluationOutcome"
+        },
+        "result_id": {
+          "title": "Result Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result_id",
+        "candidate_id",
+        "outcome",
+        "metrics",
+        "evidence_ids"
+      ],
+      "title": "EvaluationCompletedPayload",
+      "type": "object"
+    },
+    "EvaluationOutcome": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive",
+        "error"
+      ],
+      "title": "EvaluationOutcome",
+      "type": "string"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "captured_at": {
+          "format": "date-time",
+          "title": "Captured At",
+          "type": "string"
+        },
+        "checksum": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checksum"
+        },
+        "environment_fingerprint": {
+          "title": "Environment Fingerprint",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EvidenceKind"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_ref": {
+          "title": "Source Ref",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source_ref",
+        "snapshot_id",
+        "environment_fingerprint",
+        "captured_at",
+        "summary"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceKind": {
+      "enum": [
+        "test_result",
+        "static_analysis",
+        "benchmark",
+        "human_review",
+        "agent_observation"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    },
+    "GoalUpdatedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/GoalUpdatedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "goal.updated",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "GoalUpdatedEvent",
+      "type": "object"
+    },
+    "GoalUpdatedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "affected_candidate_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Affected Candidate Ids",
+          "type": "array"
+        },
+        "goal_id": {
+          "title": "Goal Id",
+          "type": "string"
+        },
+        "new_version": {
+          "minimum": 1,
+          "title": "New Version",
+          "type": "integer"
+        },
+        "old_version": {
+          "minimum": 1,
+          "title": "Old Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id",
+        "old_version",
+        "new_version",
+        "affected_candidate_ids"
+      ],
+      "title": "GoalUpdatedPayload",
+      "type": "object"
+    },
+    "ImpactAnalyzedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/ImpactAnalyzedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "impact.analyzed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "ImpactAnalyzedEvent",
+      "type": "object"
+    },
+    "ImpactAnalyzedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "dependency_paths": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Dependency Paths",
+          "type": "object"
+        },
+        "direct_candidate_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Direct Candidate Ids",
+          "type": "array"
+        },
+        "discovery_id": {
+          "title": "Discovery Id",
+          "type": "string"
+        },
+        "downstream_candidate_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Downstream Candidate Ids",
+          "type": "array"
+        },
+        "proposed_actions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Proposed Actions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "discovery_id",
+        "direct_candidate_ids",
+        "downstream_candidate_ids",
+        "dependency_paths",
+        "proposed_actions"
+      ],
+      "title": "ImpactAnalyzedPayload",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "KnowledgeTransferredEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/KnowledgeTransferredPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "knowledge.transferred",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "KnowledgeTransferredEvent",
+      "type": "object"
+    },
+    "KnowledgeTransferredPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "applicability": {
+          "$ref": "#/$defs/ApplicabilityDecision"
+        },
+        "delivery_mode": {
+          "enum": [
+            "replan_context",
+            "live_context",
+            "next_turn"
+          ],
+          "title": "Delivery Mode",
+          "type": "string"
+        },
+        "destination_agent_id": {
+          "title": "Destination Agent Id",
+          "type": "string"
+        },
+        "destination_candidate_id": {
+          "title": "Destination Candidate Id",
+          "type": "string"
+        },
+        "discovery_id": {
+          "title": "Discovery Id",
+          "type": "string"
+        },
+        "source_candidate_id": {
+          "title": "Source Candidate Id",
+          "type": "string"
+        },
+        "source_team_id": {
+          "title": "Source Team Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "discovery_id",
+        "source_candidate_id",
+        "source_team_id",
+        "destination_agent_id",
+        "destination_candidate_id",
+        "delivery_mode",
+        "applicability"
+      ],
+      "title": "KnowledgeTransferredPayload",
+      "type": "object"
+    },
+    "MemoryPersistedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/MemoryPersistedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "memory.persisted",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "MemoryPersistedEvent",
+      "type": "object"
+    },
+    "MemoryPersistedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "discovery_id": {
+          "title": "Discovery Id",
+          "type": "string"
+        },
+        "memory_record_ref": {
+          "title": "Memory Record Ref",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "discovery_id",
+        "memory_record_ref",
+        "source_ids"
+      ],
+      "title": "MemoryPersistedPayload",
+      "type": "object"
+    },
+    "MemoryRecalledEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/MemoryRecalledPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "memory.recalled",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "MemoryRecalledEvent",
+      "type": "object"
+    },
+    "MemoryRecalledPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "applicability": {
+          "$ref": "#/$defs/ApplicabilityDecision"
+        },
+        "discovery_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Discovery Ids",
+          "type": "array"
+        },
+        "latency_ms": {
+          "minimum": 0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "query_ref": {
+          "title": "Query Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query_ref",
+        "discovery_ids",
+        "applicability",
+        "latency_ms"
+      ],
+      "title": "MemoryRecalledPayload",
+      "type": "object"
+    },
+    "ResourceKind": {
+      "enum": [
+        "agent",
+        "assumption",
+        "candidate",
+        "component",
+        "discovery",
+        "evidence",
+        "interface",
+        "snapshot"
+      ],
+      "title": "ResourceKind",
+      "type": "string"
+    },
+    "ResourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "ResourceRef",
+      "type": "object"
+    },
+    "RunCompletedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/RunCompletedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "run.completed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "RunCompletedEvent",
+      "type": "object"
+    },
+    "RunCompletedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted_candidate_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accepted Candidate Id"
+        },
+        "status": {
+          "$ref": "#/$defs/RunStatus"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "summary"
+      ],
+      "title": "RunCompletedPayload",
+      "type": "object"
+    },
+    "RunStartedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorRef"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/RunStartedPayload"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "run.started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "event_id",
+        "schema_version",
+        "sequence",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "actor",
+        "type",
+        "payload"
+      ],
+      "title": "RunStartedEvent",
+      "type": "object"
+    },
+    "RunStartedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "goal_id": {
+          "title": "Goal Id",
+          "type": "string"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "team_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Team Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "goal_id",
+        "goal_version",
+        "team_ids"
+      ],
+      "title": "RunStartedPayload",
+      "type": "object"
+    },
+    "RunStatus": {
+      "enum": [
+        "created",
+        "running",
+        "paused",
+        "completed",
+        "failed",
+        "canceled"
+      ],
+      "title": "RunStatus",
+      "type": "string"
     }
   },
-  "required": [
-    "sequence",
-    "run_id",
-    "type",
-    "payload"
-  ],
-  "title": "RuntimeEvent",
-  "type": "object"
+  "discriminator": {
+    "mapping": {
+      "agent.output": "#/$defs/AgentOutputEvent",
+      "agent.paused": "#/$defs/AgentPausedEvent",
+      "agent.replanned": "#/$defs/AgentReplannedEvent",
+      "agent.started": "#/$defs/AgentStartedEvent",
+      "budget.changed": "#/$defs/BudgetChangedEvent",
+      "candidate.created": "#/$defs/CandidateCreatedEvent",
+      "candidate.fused": "#/$defs/CandidateFusedEvent",
+      "candidate.status_changed": "#/$defs/CandidateStatusChangedEvent",
+      "discovery.learned": "#/$defs/DiscoveryLearnedEvent",
+      "discovery.status_changed": "#/$defs/DiscoveryStatusChangedEvent",
+      "evaluation.completed": "#/$defs/EvaluationCompletedEvent",
+      "goal.updated": "#/$defs/GoalUpdatedEvent",
+      "impact.analyzed": "#/$defs/ImpactAnalyzedEvent",
+      "knowledge.transferred": "#/$defs/KnowledgeTransferredEvent",
+      "memory.persisted": "#/$defs/MemoryPersistedEvent",
+      "memory.recalled": "#/$defs/MemoryRecalledEvent",
+      "run.completed": "#/$defs/RunCompletedEvent",
+      "run.started": "#/$defs/RunStartedEvent"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RunStartedEvent"
+    },
+    {
+      "$ref": "#/$defs/CandidateCreatedEvent"
+    },
+    {
+      "$ref": "#/$defs/CandidateStatusChangedEvent"
+    },
+    {
+      "$ref": "#/$defs/AgentStartedEvent"
+    },
+    {
+      "$ref": "#/$defs/AgentOutputEvent"
+    },
+    {
+      "$ref": "#/$defs/AgentPausedEvent"
+    },
+    {
+      "$ref": "#/$defs/AgentReplannedEvent"
+    },
+    {
+      "$ref": "#/$defs/EvaluationCompletedEvent"
+    },
+    {
+      "$ref": "#/$defs/MemoryRecalledEvent"
+    },
+    {
+      "$ref": "#/$defs/MemoryPersistedEvent"
+    },
+    {
+      "$ref": "#/$defs/DiscoveryLearnedEvent"
+    },
+    {
+      "$ref": "#/$defs/DiscoveryStatusChangedEvent"
+    },
+    {
+      "$ref": "#/$defs/ImpactAnalyzedEvent"
+    },
+    {
+      "$ref": "#/$defs/KnowledgeTransferredEvent"
+    },
+    {
+      "$ref": "#/$defs/CandidateFusedEvent"
+    },
+    {
+      "$ref": "#/$defs/GoalUpdatedEvent"
+    },
+    {
+      "$ref": "#/$defs/BudgetChangedEvent"
+    },
+    {
+      "$ref": "#/$defs/RunCompletedEvent"
+    }
+  ]
 }
