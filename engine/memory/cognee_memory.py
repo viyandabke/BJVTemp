@@ -10,7 +10,9 @@ independently configurable/testable:
   ``flush()`` / ``wait_indexed()`` sees the record come back from search.
 - reads: ``POST /api/v1/recall`` with ``search_type=CHUNKS`` over the
   tenant/project dataset. Chunks return the verbatim document text (~1s), so
-  the operational ids in our headers survive the round trip.
+  the operational ids in our headers survive the round trip. ``score`` is
+  passed through raw from Cognee; for CHUNKS it behaves like a vector
+  distance (lower = closer), and results arrive in Cognee's ranked order.
 
 Failures never silently succeed: writes return ``status="failed"`` (and are
 kept in the outbox for retry); recall returns ``degraded=True`` with the error.
