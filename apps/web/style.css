@@ -9,6 +9,7 @@ button:disabled { color:#999; border-color:#bbb; cursor:default; }
 select, input:not([type=range]), textarea { padding:6px 8px; border:1.5px solid var(--ink); background:#fff; border-radius:0; font-size:15px; }
 
 /* top bar */
+.sticky-top { position:sticky; top:0; z-index:20; background:var(--bg); box-shadow:0 2px 10px rgba(0,0,0,.06); }
 .top { display:flex; align-items:center; gap:22px; padding:14px 20px; border-bottom:2px solid var(--ink); flex-wrap:wrap; }
 .top h1 { margin:0; font-size:26px; letter-spacing:.5px; }
 .views { display:flex; }

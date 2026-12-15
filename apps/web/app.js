@@ -1,5 +1,5 @@
 import * as M from "./model.js";
-import { esc, teamColour, GOAL_GREEN } from "./ui.js";
+import { esc, teamColour, colourFor, GOAL_GREEN } from "./ui.js";
 import { createMapView } from "./view-map.js";
 import { createBoardView } from "./view-board.js";
 import { createBetsView } from "./view-bets.js";
@@ -183,7 +183,7 @@ function placeCard() {
 function drawKey(state) {
   const teams = state.teams.map((t) => `<li>${esc(M.teamName(t))}<span class="dot" style="background:${teamColour(state, t).dot}"></span></li>`).join("");
   const sw = (style) => `<span class="sw" style="${style}"></span>`;
-  const blue = teamColour(state, state.teams[1] ?? state.teams[0]);
+  const blue = state.teams.length ? teamColour(state, state.teams[1] ?? state.teams[0]) : colourFor(1);
   const rows = {
     map: `<li>Goal<span class="sw" style="background:${GOAL_GREEN.fill}"></span></li>${teams}
       <li><span>Planned, not started</span>${sw(`border:2.5px dashed ${blue.dark}`)}</li>
@@ -425,7 +425,8 @@ async function openRun(runId) {
     const source = new EventSource(`${app.api}/runs/${encodeURIComponent(runId)}/events?after_sequence=0`);
     app.source = source;
     source.onmessage = (msg) => {
-      try { addEvents([JSON.parse(msg.data)]); } catch { return; }
+      let event; try { event = JSON.parse(msg.data); } catch { return; }
+      addEvents([event]);
       setConn(`Live · ${runId} · ${app.events.length} events · ${app.final.status}`, "live");
       if (!app.controller) setCtl("Controls are off: the runtime has no run controller attached.");
     };
@@ -528,7 +529,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { app.pinned = null; render(); }
 });
 
+// Never fail silently: show page errors in the status pill.
+window.addEventListener("error", (e) => setConn(`Page error: ${e.message}`, "error"));
+
 // ---------- start ----------
+// The runtime API only accepts http://localhost:5173 and :3000, so 127.0.0.1 would fail on CORS.
+if (location.hostname === "127.0.0.1") location.replace(location.href.replace("//127.0.0.1", "//localhost"));
 $("api").value = params.get("api") ?? "http://127.0.0.1:8000";
 app.api = $("api").value;
 const firstRun = params.get("run") ?? "sample";

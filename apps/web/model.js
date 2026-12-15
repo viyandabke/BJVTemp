@@ -264,6 +264,11 @@ export function findingLabel(d) {
   if (!d) return "a finding";
   if (d.key) return `${d.key} does not hold`;
   if (d.summary) return d.summary;
+  // Recalled from memory but not learned in this run: the event only carries its ID.
+  if (!d.learned) {
+    const short = d.id.replace(/^discovery[-_]/, "");
+    return `Finding from an earlier run (${/^[0-9a-f]{12,}$/i.test(short) ? short.slice(0, 8) : short})`;
+  }
   return d.id.replace(/^discovery[-_]/, "").slice(0, 18);
 }
 
