@@ -22,10 +22,20 @@ Critical issues: litellm 1.96.2 (2 auth issues, fixed in 1.100.4+ / 1.103.10+), 
 pillow 11.3.0 (6 memory-safety issues, fixed in 13.0.0). All are transitive through `cognee` 1.6.2 (litellm directly,
 orjson via dlt, pillow via fastembed).
 
-**Status: not remediated before the 3:00 freeze.** Fixing them means upgrading or overriding `cognee`'s transitive pins
-(pillow ≥ 13, litellm ≥ 1.108, pypdf ≥ 7.2, cryptography ≥ 50, filelock ≥ 4.2.12), and that hasn't been tested against
-Cognee Cloud. We haven't assessed reachability, so we don't claim that any issue is unreachable. Context, not a mitigation
-claim: the runtime uses Cognee as a client of Cognee Cloud and doesn't run a LiteLLM proxy server.
+### Remediation: 120 → 17 (re-scanned 15:55 PST)
+
+Cognee 1.6.13 relaxed the pins that blocked the fixes (LiteLLM `<2`, PyPDF `<8`, filelock uncapped, FastEmbed 0.9 allows
+Pillow `<14`). `requirements.txt` now requires `cognee>=1.6.13` plus security floors: cryptography ≥ 50, pillow ≥ 13,
+litellm ≥ 1.108, pypdf ≥ 7.2, filelock ≥ 4.2.12. The resolved set (cognee 1.6.13, pillow 13.0.0, litellm 1.113.5, pypdf 7.4.0,
+filelock 4.6.1, onnxruntime 1.32.0, cryptography 50.0.2) passes `pip check`, and the suite passes (303 passed, 5 skipped).
+
+`snyk test` on that environment: **17 unique issues: 2 critical, 5 high, 9 medium, 1 low.** 16 have no fixed release
+(orjson 4, litellm 6, httpx 2, pillow 1, pyyaml 1, loguru 1, setuptools 1). The remaining one is gunicorn (fixed in 27.0.0;
+Cognee still requires `<24`). The app serves with Uvicorn and doesn't run Gunicorn or a LiteLLM proxy. That's context, not
+a reachability claim.
+
+**Platform note:** the new wheels (lancedb 0.39, onnxruntime ≥ 1.24) are arm64-only on macOS. On Apple Silicon, create the
+venv with a native arm64 Python (e.g. `uv venv --python cpython-3.12-macos-aarch64`); an x86_64/Rosetta Python can't resolve them.
 
 ## `snyk code test` (static analysis): not run
 

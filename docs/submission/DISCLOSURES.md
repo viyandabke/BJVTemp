@@ -13,7 +13,7 @@
 - **An earlier proposal smoke failed:** `run-7d5aa09d66db` exhausted the proposal-agent turn budget and fell back to assumption-free candidates. It is retained as failure evidence, not used as proof of successful proposals.
 - **Fresh recall was not uniformly successful:** `run-ef5b1835e756` accepted the infra candidate, but the performance candidate's evaluation ended with `outcome=error` at sequence 106.
 - **The live frontier slice used two teams:** `run-c01aaddcdae7` started infra and performance proposal agents, not the three-team intended ceiling in `PROJECT_CONTEXT.md`.
-- **Snyk:** `snyk test` found 120 dependency issues (10 critical). All of them reach the project through `cognee` 1.6.2; the 2 `httpx` issues (no fix released) also come through our direct `httpx` dependency. They weren't fixed before the freeze. `snyk code test` couldn't run because Snyk Code isn't enabled for the org. See `docs/security/SNYK.md`.
+- **Snyk:** `snyk test` went from 120 dependency issues to 17 after upgrading Cognee to 1.6.13 and adding security floors (pillow, litellm, pypdf, filelock, cryptography). 16 of the 17 have no fixed release; gunicorn's fix is blocked by Cognee's `<24` pin. See `docs/security/SNYK.md`.
 - **Security boundary:** worktrees isolate files but are not a security sandbox. This submission does not claim they securely contain untrusted agent code.
 
 ## Inconsistencies and documentation gaps observed

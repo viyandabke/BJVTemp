@@ -5,4 +5,10 @@ pytest>=8,<10
 httpx>=0.27,<1
 pytest-asyncio>=1,<2
 packaging>=24,<27
-cognee>=1.6,<2  # Cognee Cloud client, imported lazily by engine/memory/cognee_memory.py
+cognee>=1.6.13,<2  # Cognee Cloud client, imported lazily by engine/memory/cognee_memory.py
+# Security floors for Cognee's transitive dependencies (Snyk remediation; see docs/security/SNYK.md)
+cryptography>=50,<51
+pillow>=13,<14
+litellm>=1.108
+pypdf>=7.2,<8
+filelock>=4.2.12
