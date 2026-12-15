@@ -4,6 +4,7 @@ import threading
 from unittest.mock import patch
 
 from workloads.kvstore.kvstore import KVStore
+from workloads.kvstore.probe import main as probe_main
 from workloads.kvstore.probe import run_atomicity_probe
 
 
@@ -45,6 +46,29 @@ def test_seeded_batch_write_is_not_atomic() -> None:
 def test_atomicity_probe_reports_exact_lost_update_total() -> None:
     result = run_atomicity_probe(thread_count=4, iterations=3)
 
+    assert result.predicate == "kv.batch_write.atomic"
     assert result.expected_total == 12
     assert result.actual_total == 3
     assert result.atomic is False
+
+
+def test_increment_atomicity_probe_reports_the_holding_predicate() -> None:
+    result = run_atomicity_probe(
+        predicate="kv.increment.atomic",
+        thread_count=4,
+        iterations=3,
+    )
+
+    assert result.predicate == "kv.increment.atomic"
+    assert result.expected_total == 12
+    assert result.actual_total == 12
+    assert result.atomic is True
+
+
+def test_probe_cli_emits_predicate_and_returns_status(capsys) -> None:
+    exit_code = probe_main(
+        ["--predicate", "kv.increment.atomic", "--threads", "4", "--iterations", "3"]
+    )
+
+    assert exit_code == 0
+    assert '"predicate": "kv.increment.atomic"' in capsys.readouterr().out
