@@ -2,14 +2,20 @@
 
 Last updated: 2026-12-15 12:15 PST (core lead)
 
-## Now
+## Now (12:40 PST, core lead)
 
-- `main` (origin) = foundation + teammate's Entire setup, merge commit `f294f95`.
-- `core` (origin) = core runtime pieces, all merged and green: `pytest -q` → 134 passed, 2 skipped
-  (live Claude and live Cognee tests are opt-in via `RUN_LIVE_CLAUDE=1` / `RUN_LIVE_COGNEE=1`).
-- Chat B (Codex session) is building the orchestrator on `core-orchestrator`
-  (`docs/coordination/CHAT_B_ORCHESTRATOR.md`). Critical path.
-- Core handoff for any new lead session: `docs/coordination/CORE_HANDOFF.md`.
+Live vertical slice WORKS on `core` (orchestrator merged, `f271dc9`; fixes `230c9e0`, `8b2ce57`, `45391c8`).
+Real Claude agents + Cognee Cloud + SQLite events, 2 teams, all events `synthetic=false`:
+
+| Run | Memory | What happened |
+|---|---|---|
+| `run-a2dcbf055915` (12:28) | Cognee (empty of discoveries) | infra candidate fails trusted probe → discovery verified → Cognee write → performance agent paused → replan (haiku) makes batch_write atomic → passes, accepted. 45 s. |
+| `run-ef5b1835e756` (12:34, fresh process) | Cognee recall | prior discovery recalled → preflight re-verifies it on base snapshot → both teams start constrained → no pause/replan; infra passes first try. |
+| `run-a41cbc905fa8` (12:37, fresh process) | `--no-memory` (FakeMemory, degraded) | same as first run: contradiction rediscovered, pause, replan. |
+
+Commands: `.venv/bin/python scripts/demo_run.py --start` (server + run),
+`.venv/bin/python scripts/demo_fresh_recall.py [--no-memory]` (headless fresh process; same event DB).
+Frontend API: `docs/coordination/FRONTEND_API.md`. Snyk deferred to the 3:00 freeze.
 
 ## Gate status
 
