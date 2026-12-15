@@ -1,0 +1,17 @@
+understand repo
+
+---
+
+can you push to main on this branch and then let's start on talking about core and get aligned with main rn
+
+---
+
+let's use claude and for cognee i put COGNEE_API_KEY branch yeah make a new branch 4. no
+
+---
+
+ok before we go ahead let's get aligned on how you're working so we get this done as efficiently as possible. wanna work in parallel not at the same time, that was what scaffolding was for for core
+
+---
+
+ok sure but let's move the timestamps sooner and be more agro, also make sure i can talk to you so we can pivot scope at any time, and make sure other branches can do work simultaneously. let's get aligned on this. also we can maybe split this into 2 chats to manage context better
