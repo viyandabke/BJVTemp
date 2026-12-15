@@ -65,7 +65,7 @@ def test_missing_or_broken_snapshot_is_error_not_pass(tmp_path):
 
 
 def test_candidate_code_cannot_read_host_secrets(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-never-leak-0000000000000000")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-test-value-should-never-leak")  # not key-shaped: keeps the secret gate clean
     source = (WORKLOAD_DIR / "snapshots" / "fixed" / "kv_store.py").read_text()
     leak = "import os\nassert 'ANTHROPIC_API_KEY' not in os.environ, 'secret leaked'\n"
     (tmp_path / "kv_store.py").write_text(leak + source)
