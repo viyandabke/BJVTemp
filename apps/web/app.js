@@ -162,7 +162,7 @@ function placeCard() {
   const card = $("card"), stage = $("stage");
   if (card.hidden || app.pinned || !app.mouse) return;
   const sw = stage.clientWidth, sh = stage.clientHeight, cw = card.offsetWidth, ch = card.offsetHeight;
-  const { x: mx, y: my } = app.mouse, gap = 22;
+  const { x: mx, y: my } = app.mouse, gap = 48;
   const toRight = mx + gap + cw <= sw - 6;
   const left = toRight ? mx + gap : Math.max(6, mx - gap - cw);
   const top = Math.max(6, Math.min(my - 40, sh - ch - 6));
@@ -171,7 +171,7 @@ function placeCard() {
     const sel = app.hover, anchor = sel && app.view.anchorOf(sel), scale = sw / app.view.width;
     const edgeX = toRight ? left : left + cw;
     const edgeY = Math.max(top + 16, Math.min(my, top + ch - 16));
-    app.view.setLead(anchor ? { sel, x: edgeX / scale, y: edgeY / scale } : null);
+    app.view.setLead(anchor ? { sel, from: [mx / scale, my / scale], x: edgeX / scale, y: edgeY / scale } : null);
   }
 }
 

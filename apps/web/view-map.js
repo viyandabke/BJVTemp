@@ -301,7 +301,8 @@ export function createMapView() {
       const a = pos(t.a), b = pos(t.b); if (!a || !b) continue;
       t.line.setAttribute("x1", a[0]); t.line.setAttribute("y1", a[1]); t.line.setAttribute("x2", b[0]); t.line.setAttribute("y2", b[1]);
     }
-    const a = leadTarget && anchorOf(leadTarget.sel);
+    // While hovering, the line starts at the cursor; when pinned, at the shape.
+    const a = leadTarget && (leadTarget.from ?? anchorOf(leadTarget.sel));
     if (a) {
       lead.setAttribute("visibility", "visible");
       lead.setAttribute("x1", a[0]); lead.setAttribute("y1", a[1]); lead.setAttribute("x2", leadTarget.x); lead.setAttribute("y2", leadTarget.y);
