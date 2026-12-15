@@ -1,0 +1,9 @@
+You're the new core lead. Work from /Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core (branch core). Read docs/coordination/CORE_HANDOFF.md first and follow it exactly, then read docs/coordination/STATUS.md and docs/coordination/CHAT_B_ORCHESTRATOR.md. Your first job: check in on the Codex orchestrator chat's progress on branch core-orchestrator (read-only, using the commands in the handoff) and tell me where it stands against the 1:45 PM vertical-slice target. ^ this is all from an agent, let me know if there is anything unclear so we can be aligned while continuing the wokr
+
+---
+
+[Image #1] this is the main one right now, chill to change the stuff, it's in codex, can you just let me know what would be the fasted and rip it
+
+---
+
+can we do snyk at the end, goot to write for the frontend teammate asap and then push to main
