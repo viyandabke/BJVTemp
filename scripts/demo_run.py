@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> None:
         args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db,
         mode=args.mode, proposals=args.proposals, workload=args.workload, project_id=args.project,
     )
-    app = create_app(store=store, controller=controller)
+    app = create_app(store=store, controller=controller, memory=memory)
 
     if args.start:
         request = build_request(args)

@@ -18,6 +18,7 @@ def test_health_explicitly_reports_synthetic_fixture_mode() -> None:
         "synthetic": True,
         "schema_version": 1,
         "controller_attached": False,
+        "memory_attached": False,
         "fixture_run_id": "fixture",
     }
 

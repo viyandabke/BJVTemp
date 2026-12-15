@@ -21,7 +21,14 @@ from pydantic import BaseModel
 from engine.events import load_event_fixture
 from engine.events.projection import project_graph
 from engine.models import RuntimeEvent
-from engine.ports import EventStore, RunController, StartRunRequest
+from engine.ports import (
+    EventStore,
+    MemoryFeedback,
+    MemoryPort,
+    MemoryQuery,
+    RunController,
+    StartRunRequest,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = REPO_ROOT / "fixtures" / "events.jsonl"
@@ -58,6 +65,7 @@ def create_app(
     store: EventStore | None = None,
     controller: RunController | None = None,
     fixture_path: Path = FIXTURE,
+    memory: MemoryPort | None = None,
     keepalive_seconds: float = 15.0,
 ) -> FastAPI:
     fixture_events = load_event_fixture(fixture_path)
@@ -72,12 +80,18 @@ def create_app(
     )
     app.state.store = store
     app.state.controller = controller
+    app.state.memory = memory
     start_run_keys: dict[str, str] = {}
 
     def require_store() -> EventStore:
         if store is None:
             raise HTTPException(404, "Live runtime not configured; only run 'fixture' is available")
         return store
+
+    def require_memory() -> MemoryPort:
+        if memory is None:
+            raise HTTPException(503, "No memory backend attached")
+        return memory
 
     def require_controller() -> RunController:
         if controller is None:
@@ -98,6 +112,7 @@ def create_app(
             "synthetic": store is None,
             "schema_version": 1,
             "controller_attached": controller is not None,
+            "memory_attached": memory is not None,
             "fixture_run_id": FIXTURE_RUN_ID,
         }
 
@@ -216,6 +231,31 @@ def create_app(
         ctl = require_controller()
         reason = (body or PauseRequest()).reason
         return {"agent_id": agent_id, "paused": await ctl.pause_agent(agent_id, reason)}
+
+    @app.post("/memory/feedback")
+    async def memory_feedback(feedback: MemoryFeedback) -> dict:
+        """Write a confirm/correct/retract verdict on a discovery into Cognee.
+
+        The correction becomes its own record in the tenant/project dataset, so
+        later recalls (including after a restart) return it next to the discovery.
+        """
+        receipt = await require_memory().record_feedback(feedback)
+        if receipt.status == "failed":
+            raise HTTPException(502, receipt.error or "memory write failed")
+        return receipt.model_dump(mode="json")
+
+    @app.get("/memory/recall")
+    async def memory_recall(
+        q: str = Query(..., min_length=1, max_length=2000),
+        tenant_id: str = "local-tenant",
+        project_id: str = "local-project",
+        top_k: int = Query(5, ge=1, le=20),
+    ) -> dict:
+        """Runtime recall from Cognee; items are untrusted reference data."""
+        result = await require_memory().recall(
+            MemoryQuery(text=q, tenant_id=tenant_id, project_id=project_id, top_k=top_k)
+        )
+        return result.model_dump(mode="json")
 
     return app
 
