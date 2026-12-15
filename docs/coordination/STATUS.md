@@ -1,6 +1,25 @@
 # Coordination status
 
-Last updated: 2026-12-15 11:40 PST
+Last updated: 2026-12-15 12:15 PST (core lead)
+
+## Now
+
+- `main` (origin) = foundation + teammate's Entire setup, merge commit `f294f95`.
+- `core` (origin) = core runtime pieces, all merged and green: `pytest -q` → 134 passed, 2 skipped
+  (live Claude and live Cognee tests are opt-in via `RUN_LIVE_CLAUDE=1` / `RUN_LIVE_COGNEE=1`).
+- Chat B (Codex session) is building the orchestrator on `core-orchestrator`
+  (`docs/coordination/CHAT_B_ORCHESTRATOR.md`). Critical path.
+- Core handoff for any new lead session: `docs/coordination/CORE_HANDOFF.md`.
+
+## Gate status
+
+1. Contracts lock — done (foundation).
+2. First vertical slice — components done and live-verified individually; orchestrator in progress.
+3. First integration — event API ready for frontend (`create_app`, SSE `id: <sequence>`, `/runs/{id}/graph`).
+4. Demo ready — pending orchestrator.
+5. Final verification — pending (Snyk, submission audit).
+
+## Previous status (foundation, 11:40)
 
 ## Repository state
 

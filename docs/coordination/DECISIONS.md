@@ -54,3 +54,39 @@ kind. Restore the required `agent.leased`, `constraint.verified`,
 `frontier.pruned`, and `checkpoint.linked` variants to the canonical event
 union. This is a coordinated compatibility completion: regenerate schemas and
 notify every consumer before further event-contract changes.
+
+## D-009 — Core-internal ports and parallel core workstreams
+
+**Status:** accepted (12:02 PST)
+
+Core is split into independent workstreams behind `engine/ports.py` (EventStore, WorkspaceManager,
+MemoryPort, AgentProvider, Evaluator, RunController). Ports are core-internal, lead-owned, and not
+part of the generated shared contracts. Each workstream owns disjoint files on its own branch and is
+merged into `core` by the lead; `core` merges to `main` only when the vertical slice runs. See
+`docs/coordination/CORE_WORKSTREAMS.md`.
+
+## D-010 — Agent provider: Claude Code CLI, headless
+
+**Status:** accepted
+
+Agents run through the installed `claude` CLI (`-p --output-format stream-json`) using the user's
+claude.ai login (usage counts against the plan; the CLI's dollar figure is an estimate). Agents get
+only allowlisted environment variables plus HOME/USER/LOGNAME, project-only settings, and no MCP
+servers. Worktrees separate files but are not a security sandbox.
+
+## D-011 — Memory: Cognee Cloud
+
+**Status:** accepted
+
+Cognee runs as Cognee Cloud via `COGNEE_SERVICE_URL` + `COGNEE_API_KEY` in the gitignored `.env`.
+Writes use `/remember` (searchable ~15 s later; a durable SQLite outbox tracks indexing); recall uses
+CHUNKS search so operational ids round-trip through fenced record headers. One dataset per
+tenant/project. Live load → process exit → fresh recall verified 12:09 PST.
+
+## D-012 — Interim KV workload owned by the orchestrator workstream
+
+**Status:** accepted, interim
+
+The evals owner had not started the workload, so the orchestrator workstream builds a minimal KV
+store with a disclosed, planted non-atomic `batch_write` and an interim `Evaluator` adapter. Evals may
+replace both by implementing the `Evaluator` port; the runtime stays workload-agnostic.
