@@ -1,0 +1,19 @@
+can you look into this and work as fast as possible - ok to cut some corners just get aligned with me on it You're building the workload spec for BJVTemp, so the runtime works as a framework and not just one demo. Run date first and take every timestamp from it. Hard stop at 14:45 PST.
+The full spec is in /Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core/docs/coordination/CODEX_WORKLOAD_SPEC.md. Read it and follow it exactly: where to work, the workload.json interface, the second slug workload, acceptance tests, which files you own, and the report.
+Work on the existing local branch core-workload in a new worktree (the command is in the doc). Don't push. Don't run live agents, demo scripts, benchmarks or Cognee. Don't edit requirements.txt, docs/security/** or docs/submission/**.
+
+---
+
+how long dyt it'll take want this to be as fast as possible, maybe 20 min max so must parallelize super hard spawn subagents
+
+---
+
+continue
+
+---
+
+so is this able to be turned into a publishable framework for others to use
+
+---
+
+are you able to wrap it up in like 2 min so i can publish don't need to do super exhaustive of tests for this caze
