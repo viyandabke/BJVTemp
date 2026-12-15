@@ -86,7 +86,9 @@ show that label: only the propose step was scripted. Use `--mode reactive` for t
   These are the only things that can prune it.
 - `hypotheses`: free-text assumptions, plus `unregistered claim (...)` entries. Show them, but they never prune.
   They also include `repairs <key> (...)` entries: predicates the strategy says it *fixes*. Those are not in
-  `assumption_keys`, so the strategy is never pruned or paused for them.
+  `assumption_keys`, so the strategy is never pruned or paused for them. A repair that doesn't hold on the candidate's
+  snapshot FAILS it (D-019): `evaluation.completed.metrics.repair_claims_failed` and the final `candidate.status_changed`
+  reason (`claimed repair of <key> contradicted on this snapshot`).
 
 **Lifecycle of a frontier candidate** (every step is a real event):
 `candidate.created` (status `proposed`) → `candidate.status_changed` → `queued` (reason names the strategy, what it

@@ -156,6 +156,7 @@ class _RunState:
     pruned_before_start: set[str] = field(default_factory=set)
     scripted: bool = False
     proposal_agents: int = 0
+    repairs: dict[str, set[str]] = field(default_factory=dict)  # candidate -> predicate keys it claims to repair
     proposal_usage: list[Usage] = field(default_factory=list)  # proposal agents that reported usage
 
 
@@ -538,6 +539,14 @@ class Orchestrator:
             state.candidates[candidate.id] = candidate
             await self._emit_status(run_id, candidate.id, old_status, CandidateStatus.EVALUATING, "agent completed")
             evaluation = await self.evaluator.evaluate(candidate, workspace)
+            # D-019: a predicate the candidate claimed to repair must hold on its own snapshot.
+            contradicted = {d.contradicted_assumption.key for d in evaluation.discoveries if d.contradicted_assumption}
+            broken_repairs = sorted(state.repairs.get(candidate.id, set()) & contradicted)
+            if broken_repairs:
+                evaluation = evaluation.model_copy(update={
+                    "outcome": EvaluationOutcome.FAILED,
+                    "metrics": {**evaluation.metrics, "repair_claims_failed": float(len(broken_repairs))},
+                })
             await self._emit(
                 run_id,
                 "evaluation.completed",
@@ -556,7 +565,10 @@ class Orchestrator:
             if current.status not in {CandidateStatus.PAUSED, CandidateStatus.UNCERTAIN}:
                 final_status = CandidateStatus.VALIDATED if evaluation.outcome == EvaluationOutcome.PASSED else CandidateStatus.FAILED
                 state.candidates[candidate.id] = current.model_copy(update={"status": final_status})
-                await self._emit_status(run_id, candidate.id, current.status, final_status, "evaluation completed")
+                reason = "evaluation completed"
+                if broken_repairs:
+                    reason += f"; claimed repair of {', '.join(broken_repairs)} contradicted on this snapshot (D-019)"
+                await self._emit_status(run_id, candidate.id, current.status, final_status, reason)
 
     async def _process_discovery(self, run_id: str, discovery) -> None:
         predicate = discovery.contradicted_assumption
@@ -722,8 +734,11 @@ class Orchestrator:
                 for key in strategy["repairs"]:
                     # A repaired predicate is the strategy's own claim, not something it relies on:
                     # it never prunes or pauses the candidate (run-c01aaddcdae7, single-lock-batch-fix).
-                    label = "" if key in self.predicates else "unregistered key, "
-                    hypotheses.append(f"repairs {key} ({label}claimed by the proposal; never prunes)")
+                    if key in self.predicates:
+                        state.repairs.setdefault(cid, set()).add(key)
+                        hypotheses.append(f"repairs {key} (claimed; checked on this candidate's snapshot; never prunes)")
+                    else:
+                        hypotheses.append(f"repairs {key} (unregistered key, hypothesis only, never prunes)")
                 candidate = Candidate(
                     id=cid, run_id=run_id, team_id=team, goal_version=1, snapshot_id=f"git:{state.base_sha}",
                     status=CandidateStatus.PROPOSED, assumptions=assumptions,
@@ -882,6 +897,8 @@ class Orchestrator:
         state.candidates[child.id] = child
         name, approach = state.strategies.get(parent.id, (None, None))
         state.strategies[child.id] = (name, approach)
+        if parent.id in state.repairs:
+            state.repairs[child.id] = set(state.repairs[parent.id])
         await self._emit_candidate_created(run_id, child, strategy=name)
         state.replan_args[child.id] = {
             "revised_constraints": [f"Do not assume {key} = true; repair or avoid it."],

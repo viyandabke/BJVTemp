@@ -322,6 +322,17 @@ async def test_a_strategy_that_repairs_a_predicate_is_not_pruned_for_it(tmp_path
     assert [p.candidate_ids for p in pruned] == [[created["use-batch"].candidate_id]]
     assert "fix-batch" in provider.started_strategies
 
+    # Live run-cc411e19421f: thread-local-buffer-with-atomic-batch claimed to repair batch_write, left it
+    # non-atomic, and passed. A claimed repair is checked on the candidate's own snapshot (D-019). The
+    # fake agent edits nothing, so batch_write is still broken and the candidate fails.
+    fix_id = created["fix-batch"].candidate_id
+    evaluation = next(e.payload for e in events if e.type == "evaluation.completed" and e.payload.candidate_id == fix_id)
+    assert evaluation.outcome.value == "failed"
+    assert evaluation.metrics["repair_claims_failed"] == 1.0
+    final = [e.payload for e in events if e.type == "candidate.status_changed" and e.payload.candidate_id == fix_id][-1]
+    assert final.new_status.value == "failed"
+    assert "claimed repair of kv.batch_write.atomic" in final.reason
+
 
 def test_parse_strategies_moves_repaired_keys_out_of_relies_on() -> None:
     from engine.runtime.orchestrator import parse_strategies
