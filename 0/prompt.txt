@@ -1,0 +1,53 @@
+can you briefly understand the goals of this repo - will be working on frontend next so wantt o be fully aligned before tuning it up
+
+---
+
+working on framework rn so will assume that's true and want to hardcode some demos that make the product look as good as possible - essentially show walkthroughs of start -> end but don't label it as hardcode for now so i can base my agents on it, that's just info for you don't write into docs bc that'd make it confusing. frontend should be pushed which has some rudimentary but definitely not flushed out details if you could look into that
+
+---
+
+ok great can you do some deep thought about how to actually model it, let me know how it would be, run some anti ai-slop skills/frameworks, make the nodes pop and dissapear as they go, look at frameworks online that are similar, etc. just get it done fast and great please
+
+---
+
+[Image #1] i think a problem is that this looks really sloppy, need it to expand, contract, pop in nodes, pop out nodes, etc. like it should be seemless and really smooth and demonstrate the agentic capabilities really well
+
+---
+
+[Image #2] ok i think the map view is fine i think the problem is that the outer scope nodes look too informal, the bottom right where the nodes are connected overlaps and hides the text, should just have nodes linking to each other with like a little opaqueness, have the model space slowly expand, have floading nodes in the green representing todo tasks and then it taking that space, have the space exanding over time in the demo, have separate agents working instead of just one overarching, have each node actually correspond to smth can make this up for this sake
+
+---
+
+want to also make this look really parellilizable, have some demo demonstrating "hundreds" of haiku agents working in parallel even though that's on some ambitious task
+
+---
+
+[Image #3] for this page have it able to switch between all the agents with some heirarchical dropdown to see - do you get what i'm saying?
+
+---
+
+make the entire website essentially represent one major project with [Image #4] this dropdown just representing the different correlated agent swarms work fast please, doing great right now
+
+---
+
+[Image #5] ok um we don't need all of this lol it's too much text juust have to represent the space
+
+---
+
+ok wait the map page should be the main page where you can see the progress from a high level, it should also suggest tests and future pathways, should only show more when stuff is clicked on, can send prompts to expand the scope (have this written into the demo), should eventually take the entire space
+
+---
+
+[Image #6] also i feel like these things are unecessary
+
+---
+
+[Image #7] can we keep it as the green with outer nodes instead of black like the initial colorway was good
+
+---
+
+i can it allow me to zoom out and explore the map rn it's static and escapes the view
+
+---
+
+right now the model space of desired outcome keeps growing but the actual features don't grow to the space the goal should be that the green represents the goal that it should reach and it eventually reaches that goal as more stuff is implemented if that makes sense
