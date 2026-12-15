@@ -12,13 +12,16 @@ Last updated: 2026-12-15 11:15 PST
 
 ## Current gate: contracts lock
 
-In progress on the foundation branch:
+Completed on the foundation branch:
 
 - Flatten the downloaded starter directory into the repository root.
 - Add durable agent handoff context and workstream briefs.
 - Replace dual-maintained contracts with canonical Pydantic models and generated schemas.
 - Validate typed replay fixtures and fixture API.
-- Verify the first genuine Entire implementation checkpoint.
+
+Verification so far: 29 Python tests pass; schema generation and whitespace checks pass. The remaining Gate 0 blocker is a genuine Entire implementation checkpoint: this Codex Desktop session is not appearing in `entire session list`, so the facilitator will create and inspect a focused tracked Codex CLI session rather than fabricate provenance.
+
+Parallel work may begin from the published briefs once teammates branch from this foundation commit. Shared contracts are facilitator-owned and compatibility changes require a decision entry.
 
 ## External blockers
 
