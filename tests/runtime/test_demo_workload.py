@@ -33,3 +33,14 @@ def test_demo_runtime_uses_selected_workload(tmp_path: Path) -> None:
         assert controller.workload_source == controller.evaluator.workload.root
     finally:
         store.close()
+
+
+def test_demo_runtime_scopes_evaluator_to_the_run_project(tmp_path: Path) -> None:
+    # run-2108a8931a90: --project was ignored by the evaluator, so its discoveries were scoped to
+    # local-project and impact analysis matched no candidate in the requested project.
+    args = demo_run.parse_args(["--project", "demo-project", "--no-memory"])
+    store, _memory, controller = demo_run.build_runtime(tmp_path, no_memory=True, project_id=args.project)
+    try:
+        assert controller.evaluator.project_id == demo_run.build_request(args).project_id == "demo-project"
+    finally:
+        store.close()

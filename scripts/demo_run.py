@@ -72,8 +72,14 @@ def build_runtime(
     mode: str = "reactive",
     proposals: Path | None = None,
     workload: str | Path = "kvstore",
+    project_id: str = "local-project",
 ):
-    """Compose the live runtime. Returns (store, memory, controller)."""
+    """Compose the live runtime. Returns (store, memory, controller).
+
+    ``project_id`` must match the runs' ``--project``: the evaluator scopes each discovery to it and
+    impact analysis only matches candidates in the same project. run-2108a8931a90 pruned nothing
+    because its discoveries were scoped to ``local-project`` while its candidates were not.
+    """
     from engine.runtime.evaluator_adapter import InterimKVEvaluator
     from engine.runtime.orchestrator import Orchestrator, load_proposals
     from engine.runtime.workload import load_workload
@@ -87,7 +93,7 @@ def build_runtime(
         workspace_manager=GitWorktreeManager(artifacts / "workspaces", artifacts / "workspace-artifacts"),
         memory=memory,
         agent_provider=ClaudeCodeProvider(),
-        evaluator=InterimKVEvaluator(timeout_seconds=30, workload=workload_spec),
+        evaluator=InterimKVEvaluator(timeout_seconds=30, workload=workload_spec, project_id=project_id),
         artifacts_root=artifacts / "runs",
         workload_source=workload_spec.root,
         max_concurrency=max_concurrency,
@@ -158,7 +164,7 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     store, memory, controller = build_runtime(
         args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db,
-        mode=args.mode, proposals=args.proposals, workload=args.workload,
+        mode=args.mode, proposals=args.proposals, workload=args.workload, project_id=args.project,
     )
     app = create_app(store=store, controller=controller)
 

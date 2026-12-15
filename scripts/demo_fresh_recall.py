@@ -30,7 +30,7 @@ from scripts import demo_run  # noqa: E402
 async def run(args, timeout: float) -> int:
     store, memory, controller = demo_run.build_runtime(
         args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db,
-        mode=args.mode, proposals=args.proposals, workload=args.workload,
+        mode=args.mode, proposals=args.proposals, workload=args.workload, project_id=args.project,
     )
     try:
         if args.no_memory:
