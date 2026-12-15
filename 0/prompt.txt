@@ -1,0 +1,324 @@
+core orchestrator good i think can go ahead and work more
+
+---
+
+<task-notification>
+<task-id>bre3elrca</task-id>
+<tool-use-id>toolu_01SYhTruYLppsQhJg7VbHRnh</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-jt-Desktop-Projects-BJVTemp/52c88434-4188-4420-b592-800fed0dd620/tasks/bre3elrca.output</output-file>
+<status>failed</status>
+<summary>Background command "Run live demo server with one real run" failed with exit code 143</summary>
+</task-notification>
+
+---
+
+oh yeah sg my codex is also done can you just lmk the status and feel free to push - i have sm qs soon but let's do this for now
+
+---
+
+can we briefly discuss how the problem space will be formulated, how it will be modified, the interesting layers actually behind it? i'll provite some feedback after hearing your thoughts to further strengthen the engine
+
+---
+
+ok this text is from my other agent lol it has a good amt of bloat so do with it as you will, let's just discuss after to make sure we're aligned so can hand off to next
+
+
+<pasted_content id="5651">
+# Architectural Direction and Implementation Priorities
+
+## Context
+
+We already have a substantial implementation. Read SPEC.md, the evaluation specification, and the existing code before making changes. Treat this document as an evolution of our architectural direction rather than a replacement specification.
+
+Preserve working functionality, existing interfaces, and teammate ownership boundaries wherever possible. Identify gaps between this vision and the actual implementation before proposing changes.
+
+## 1. Core thesis
+
+We are building a distributed, conflict-driven search engine for autonomous software engineering.
+
+Increasing the number of agents increases available intelligence, but does not necessarily increase collective intelligence. Independent agents repeatedly explore equivalent strategies, rediscover constraints, consume tokens on invalid assumptions, and lose knowledge between sessions.
+
+Our system should turn individual discoveries into changes in the collective execution trajectory.
+
+The fundamental innovation is treating knowledge as an execution control signal, rather than merely additional context retrieved by an LLM.
+
+We are NOT simply building:
+- A multi-agent orchestrator.
+- A shared knowledge graph.
+- A parallel coding environment.
+- A visualization of agent activity.
+- A memory-augmented coding assistant.
+
+We are building infrastructure that dynamically reshapes concurrent and future exploration based on accumulated, verifiable knowledge.
+
+## 2. Theoretical inspiration
+
+The system is inspired by several established computational paradigms:
+
+- Conflict-driven clause learning (CDCL): learning constraints from contradictions to avoid repeating invalid decisions.
+- Assumption-based truth maintenance systems (ATMS): maintaining explicit relationships between assumptions, evidence, and dependent conclusions.
+- Speculative execution: exploring multiple possible execution paths concurrently and discarding invalidated work.
+- Quality-diversity search and MAP-Elites: maintaining diverse candidates across a behavioral search space.
+- Distributed systems: coordinating asynchronous workers through shared state and reactive events.
+
+We are not implementing a literal SAT solver, nor claiming formal soundness or completeness over arbitrary programs. We are applying these principles to probabilistic workers exploring an evolving software codebase.
+
+## 3. The search abstraction
+
+An agent is not merely executing a task. It is exploring a candidate implementation under a particular set of assumptions.
+
+Each candidate should conceptually contain:
+
+- Objective and goal version.
+- Parent candidate IDs.
+- Team/agent ownership.
+- Code snapshot or worktree.
+- Proposed implementation strategy.
+- Explicit assumptions and dependencies.
+- Evidence and experiment history.
+- Evaluation results.
+- Execution state.
+- Priority.
+
+The candidate graph represents the evolution of exploration, not just a history of Git commits.
+
+Maintain a distinction between:
+
+- Ancestry edges: how candidates are derived.
+- Dependency edges: which assumptions or discoveries candidates rely on.
+- Propagation edges: how discoveries influence other agents.
+- Composition edges: how compatible candidates are combined.
+
+## 4. Three fundamental search operators
+
+### Prune
+
+When a verified discovery contradicts a candidate's required assumption, identify affected candidates across the execution graph.
+
+- Pause or redirect affected running agents.
+- Prevent affected queued candidates from starting.
+- Flag indirectly affected candidates for reassessment.
+- Preserve snapshots and evidence.
+- Allow recovery if a discovery becomes outdated or is superseded.
+
+Never invalidate an entire semantic strategy solely because an LLM believes it resembles a failed implementation.
+
+### Accelerate
+
+When one agent discovers something useful, other relevant agents should be able to incorporate that knowledge immediately.
+
+Examples include:
+- A verified implementation technique.
+- A repository invariant.
+- An API contract.
+- A performance optimization.
+- A reusable test or debugging insight.
+
+Positive discoveries should be delivered selectively to relevant workers at safe execution boundaries.
+
+### Compose
+
+When multiple candidates solve compatible parts of a problem, the system should eventually support spawning a multi-parent candidate combining their discoveries or implementation artifacts.
+
+Composition requires independent integration verification.
+
+This is a stretch feature, not a prerequisite for the core demo.
+
+## 5. Introduce an actual search frontier
+
+One of the most important remaining gaps is the distinction between currently executing candidates and potential future candidates.
+
+If feasible, implement a lightweight frontier rather than a full quality-diversity algorithm.
+
+Suggested execution loop:
+
+1. Agents propose candidate strategies and declare assumptions.
+2. Candidates enter a priority queue.
+3. The scheduler executes a bounded number concurrently.
+4. Agents produce discoveries and evidence.
+5. Verified discoveries update the shared constraint state.
+6. The runtime reassesses active and queued candidates.
+7. Invalidated candidates are paused, redirected, or excluded from scheduling.
+8. New candidates are proposed using accumulated discoveries.
+9. Repeat until the goal or compute budget is reached.
+
+This is important because our system should save compute not only by terminating invalid work, but also by preventing unnecessary work from ever starting.
+
+We do not need an elaborate MAP-Elites implementation today. A functioning frontier, with evidence-driven updates, establishes the core search abstraction.
+
+## 6. Dynamic assumption discovery
+
+Avoid hardcoding which agents or teams hold specific assumptions.
+
+Agents should declare assumptions based on their actual proposed strategies. Map those assumptions onto a registry of executable predicates where possible.
+
+Distinguish between:
+
+- Registered predicates with executable verification.
+- Unverified hypotheses proposed by agents.
+- Reproduced counterexamples.
+- Verified, scoped constraints.
+- Superseded or outdated discoveries.
+
+Unknown hypotheses may influence investigation priorities, but must not directly authorize hard pruning.
+
+This removes a major weakness of a scripted demonstration: the engine should discover affected candidates through their actual declared dependencies, not predetermined team assignments.
+
+It is acceptable to deliberately construct a benchmark workload containing a trap. It is not acceptable to fabricate the agents' discovery trajectories or predetermined runtime behavior and present them as autonomous.
+
+## 7. Verification and scope
+
+The LLM proposes; deterministic verification governs hard invalidation.
+
+Prefer the existing evaluation team's deterministic probes, seeded execution schedules, reproducible traces, and independent correctness checks over ad hoc verification infrastructure.
+
+A discovery must include sufficient provenance and applicability information:
+
+- Predicate.
+- Observed value.
+- Repository and component scope.
+- Relevant snapshot or dependency fingerprint.
+- Environment and evaluator version.
+- Evidence reference.
+- Reproduction instructions or seed.
+
+Do not interpret a single failing test as evidence that every implementation of an entire strategy is impossible.
+
+For lineage-aware applicability, conservatively reuse verified findings across descendants when the relevant implementation and dependencies remain unchanged. Reverify when those components, assumptions, or environments change.
+
+If applicability cannot be established, mark the candidate for reassessment instead of hard-pruning it.
+
+## 8. Persistent collective intelligence
+
+Cognee should remain load-bearing infrastructure.
+
+Discoveries must survive:
+- Worker termination.
+- Runtime restarts.
+- New sessions.
+- Different agents.
+- Different engineering teams operating on related code.
+
+The next swarm should benefit from prior experiments without receiving entire historical transcripts.
+
+Recall proposes; executable verification enforces.
+
+Persistent memory should not become an unconditionally trusted source of facts. Scope, evidence, provenance, revalidation, and supersession determine whether recalled knowledge can be used as an execution constraint.
+
+The long-term product vision is that engineering organizations become increasingly effective across successive agent runs without requiring updates to the underlying model weights.
+
+## 9. Multi-team collaboration
+
+Different engineering teams may pursue separate objectives while sharing a repository and underlying implementation constraints.
+
+A discovery by infrastructure may invalidate a security team's assumption. A discovery by security may accelerate a product team's implementation.
+
+Cross-team propagation must not require every agent to consume every team's entire conversation.
+
+Instead, route relevant verified discoveries according to explicit assumptions, dependencies, and scope.
+
+The graph should make these cross-team causal relationships visible and explainable.
+
+## 10. Evaluation
+
+Our scientific claim is that targeted, evidence-driven collaboration improves collective search efficiency while maintaining or improving correctness.
+
+Use existing evaluation infrastructure rather than rebuilding benchmark harnesses.
+
+Compare, where feasible:
+
+- Single coding agent.
+- Independent parallel agents.
+- Agents receiving indiscriminately broadcast memory.
+- Agents using ordinary retrieval-based shared memory.
+- Our reactive search runtime.
+
+Measure:
+
+- Aggregate token consumption, including orchestration.
+- Wall-clock time.
+- Final correctness and regression outcomes.
+- Redundant exploration.
+- Tokens consumed after contradictory evidence becomes available.
+- Knowledge propagation latency.
+- Pruning precision and recall.
+- Replanning overhead.
+- Dependency satisfaction.
+- Persistent knowledge reuse.
+
+Maintain comparable underlying models, compute budgets, tools, environments, and evaluation procedures.
+
+Prioritize actual live-agent execution over scripted-policy comparisons. Label small-sample results as preliminary.
+
+AsynCodeBench is especially relevant for cross-agent dependencies. SWE-bench, GSO, ChainSWE, and Terminal-Bench are useful extensions described in the evaluation specification.
+
+## 11. Implementation priorities
+
+Given the remaining hackathon time, prioritize the following:
+
+### P0 — Protect and strengthen the core
+- Preserve the existing working reactive propagation loop.
+- Integrate the stronger deterministic evaluation infrastructure.
+- Replace hardcoded assumptions with agent-declared assumptions.
+- Maintain strict evidence and applicability checks.
+- Verify genuine persistent Cognee recall after restarting agents.
+- Connect the evaluation harness to actual live agents.
+
+### P1 — Establish the search abstraction
+- Lightweight candidate frontier.
+- Bounded concurrent scheduling.
+- Reassessment of queued and active candidates.
+- Evidence-driven reprioritization.
+- Targeted positive discovery propagation.
+- Clear causal events exposed to the frontend.
+
+### P2 — Stretch functionality
+- Sophisticated behavioral search-space coverage.
+- MAP-Elites or other novelty-based scheduling.
+- Multi-parent candidate fusion.
+- Recursive swarms.
+- Rich organizational memory and supersession mechanisms.
+
+Do not jeopardize a functioning end-to-end demonstration to implement a stretch feature.
+
+## 12. Instructions for coding agents
+
+Before making significant changes:
+
+1. Inspect the existing implementation.
+2. Identify which of the above mechanisms already exist.
+3. Identify the minimal changes needed to strengthen the architectural contribution.
+4. Coordinate interface changes with the relevant teammate.
+5. Reuse existing evaluation, agent harness, and memory infrastructure.
+6. Preserve the working baseline and test incrementally.
+
+Avoid unnecessary abstractions, broad rewrites, duplicate subsystems, fake agent activity, and decorative functionality that does not affect execution.
+
+If implementing a simplified version of a larger architectural concept, make the distinction explicit.
+
+## 13. Product and pitch direction
+
+The project name remains undecided.
+
+Traditional search algorithms learn from contradictions to avoid exploring impossible solutions. Modern AI agents can nevertheless rediscover the same contradictions independently.
+
+Our runtime transforms individual agent experiments into persistent, verifiable knowledge that changes how an entire swarm explores a problem.
+
+The technical contribution is the combination of:
+
+- Explicit agent-declared assumptions.
+- Scoped and reproducible evidence.
+- Reactive cross-agent constraint propagation.
+- Dynamic search-frontier management.
+- Persistent collective intelligence.
+
+Our eventual goal is to become the execution layer that turns parallel intelligence into collective intelligence.
+</pasted_content id="5651">
+
+---
+
+ok im good with the proposed plan can you write that into overall spec and a handoff spec. 1. let's just keep the lighter load unless you think it's super impactful 2. hmmm idk what do you think 3. yea don't run unless i give the ok right before tho 4. handing it off to another claude i think for better context 5. they got it
+
+---
+
+can we briefly figure out 2 bc want it to show in the final doc can we have some hardcoded example that would show it? like what case would result in this and can you write this in work pretty briefly
