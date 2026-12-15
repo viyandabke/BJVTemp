@@ -312,3 +312,22 @@ async def test_fix_that_drops_the_time_import_passes(tmp_path: Path) -> None:
     )
     result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
     assert result.outcome.value == "passed"
+
+
+@pytest.mark.asyncio
+async def test_failing_trusted_unit_tests_fail_the_candidate_without_discoveries(tmp_path: Path) -> None:
+    # D-018, first branch: FAIL when the trusted unit tests fail, whatever the candidate declared.
+    candidate, workspace = _seed_workspace(tmp_path)
+    candidate = _commit_kvstore(
+        _declaring(candidate, "kv.increment.atomic"),
+        workspace,
+        lambda source: source.replace(
+            "        with self._lock:\n            return self._data.get(key)",
+            "        with self._lock:\n            return None",
+        ),
+    )
+
+    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+
+    assert result.outcome.value == "failed"
+    assert result.discoveries == []
