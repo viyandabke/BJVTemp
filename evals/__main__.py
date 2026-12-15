@@ -1,4 +1,4 @@
-"""CLI: python -m evals {ladder,evaluate,verify-seeded,benchmark,gates}."""
+"""CLI: python -m evals {ladder,evaluate,benchmark,experiment,cases,fresh-recall,asyncodebench,gates}."""
 
 from __future__ import annotations
 
@@ -20,7 +20,11 @@ LEVELS = {
     5: ("l5", "verify_constraint(): scope, evidence and discrimination"),
     6: ("l6", "Impact propagation over verified discoveries"),
     7: ("l7", "Mandatory readiness gates (memory, provenance, secrets)"),
-    8: ("l8", "Equal-budget benchmark across three conditions"),
+    8: ("l8", "Canonical BenchmarkResult for the three contract conditions"),
+    9: ("l9", "Seeded experiment A-E: oracle, pruning precision/recall, stale work"),
+    10: ("l10", "Alternate cases: version mismatch, unrelated agent, erroneous claim, supersession"),
+    11: ("l11", "Fresh-process recall changes the first action (live Cognee opt-in)"),
+    12: ("l12", "External benchmark adapters (AsynCodeBench)"),
 }
 
 
@@ -70,6 +74,26 @@ async def cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_experiment(args: argparse.Namespace) -> int:
+    from .benchmark import run_experiment, summarize
+    from .experiments.seeded import Configuration
+
+    configs = [Configuration(c) for c in args.config] if args.config else None
+    rows, ref = await run_experiment(configs, trials=args.trials)
+    print(summarize(rows))
+    print(f"\nexport: {ref}")
+    return 0
+
+
+async def cmd_cases(_: argparse.Namespace) -> int:
+    from .experiments.cases import run_all_cases
+
+    cases = await run_all_cases()
+    for case in cases:
+        print(json.dumps(case, default=str))
+    return 0 if all(c["passed"] for c in cases) else 1
+
+
 def cmd_gates(_: argparse.Namespace) -> int:
     from .gates import run_gates
 
@@ -92,13 +116,37 @@ def main() -> int:
     bench = sub.add_parser("benchmark", help="scripted-policy benchmark smoke (no paid provider)")
     bench.add_argument("--condition", choices=[c.value for c in BenchmarkCondition])
     bench.add_argument("--samples", type=int, default=1)
+    from .experiments.seeded import Configuration
+
+    exp = sub.add_parser("experiment", help="seeded A-E experiment with oracle metrics and JSONL export")
+    exp.add_argument("--config", action="append", choices=[c.value for c in Configuration])
+    exp.add_argument("--trials", type=int, default=1)
+    sub.add_parser("cases", help="alternate cases (version mismatch, unrelated, erroneous, supersession)")
+    fresh = sub.add_parser("fresh-recall", help="two-process Cognee recall experiment")
+    fresh.add_argument("phase", choices=["learn", "fresh"])
+    fresh.add_argument("--no-memory", action="store_true")
+    acb = sub.add_parser("asyncodebench", help="AsynCodeBench adapter (dry run by default)")
+    acb.add_argument("--repo", required=False, help="path to an AsynCodeBench checkout")
+    acb.add_argument("--task", default="asyncodebench:cachetools")
+    acb.add_argument("--protocol", default="async_private")
+    acb.add_argument("--live", action="store_true", help="paid run; requires explicit provider configuration")
     sub.add_parser("gates", help="mandatory-requirement readiness gates")
     args = parser.parse_args()
     if args.command == "ladder":
         return cmd_ladder(args)
     if args.command == "gates":
         return cmd_gates(args)
-    return asyncio.run(cmd_evaluate(args) if args.command == "evaluate" else cmd_benchmark(args))
+    if args.command == "fresh-recall":
+        from .experiments.fresh_recall import main as fresh_main
+
+        return fresh_main(args.phase, args.no_memory)
+    if args.command == "asyncodebench":
+        from .external.asyncodebench import cli as acb_cli
+
+        return acb_cli(args)
+    handlers = {"evaluate": cmd_evaluate, "benchmark": cmd_benchmark, "experiment": cmd_experiment,
+                "cases": cmd_cases}
+    return asyncio.run(handlers[args.command](args))
 
 
 if __name__ == "__main__":

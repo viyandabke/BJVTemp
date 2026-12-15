@@ -8,7 +8,7 @@ import pytest
 from engine.models import CandidateStatus, DiscoveryStatus
 from engine.scheduler.impact import analyze_impact
 from evals.api import evaluate, verify_constraint
-from evals.benchmark import build_candidates
+from evals.experiments.seeded import all_candidates as build_candidates
 
 from evals_helpers import run
 
@@ -36,7 +36,7 @@ def test_verified_discovery_hits_direct_and_transitive_only(world):
     assert impact.direct_candidate_ids == ["perf-1"]
     assert impact.downstream_candidate_ids == ["sec-1"]
     assert impact.dependency_paths["sec-1"] == ["perf-1", "sec-1"]
-    untouched = {"infra-2", "perf-2", "sec-2"}
+    untouched = {"infra-2", "perf-2", "sec-2", "perf-reuse", "sec-reuse", "sec-ind-1"}
     assert untouched.isdisjoint(impact.direct_candidate_ids + impact.downstream_candidate_ids)
 
 

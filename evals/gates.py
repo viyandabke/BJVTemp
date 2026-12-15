@@ -75,11 +75,23 @@ def gate_cognee_fresh_process_recall() -> Gate:
 
 
 def gate_memory_load_bearing() -> Gate:
-    return Gate(
-        "memory_load_bearing",
-        "pending",
-        "needs an engine hook to run the same task with Cognee disabled vs enabled and compare actions",
-    )
+    """Same fresh planner, memory on vs off: the first action must differ (evals/experiments/fresh_recall.py)."""
+
+    name = "memory_load_bearing"
+    if os.environ.get("EVALS_COGNEE_LIVE") != "1":
+        return Gate(name, "skipped", "set EVALS_COGNEE_LIVE=1 with COGNEE_SERVICE_URL/COGNEE_API_KEY configured")
+
+    def phase(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, "-m", "evals", "fresh-recall", *args], cwd=REPO_ROOT,
+                              capture_output=True, text=True, timeout=600, check=False)
+
+    learn = phase("learn")
+    if learn.returncode != 0 or '"status": "skipped"' in learn.stdout:
+        return Gate(name, "fail", f"learn phase did not persist: {(learn.stdout + learn.stderr)[-300:]}")
+    on, off = phase("fresh"), phase("fresh", "--no-memory")
+    if '"candidate_id": "perf-2"' in on.stdout and '"candidate_id": "perf-1"' in off.stdout:
+        return Gate(name, "pass", "fresh process with Cognee avoided perf-1; without memory it chose perf-1")
+    return Gate(name, "fail", f"first action unchanged by memory: on={on.stdout[-200:]} off={off.stdout[-200:]}")
 
 
 def gate_entire_checkpoints() -> Gate:
