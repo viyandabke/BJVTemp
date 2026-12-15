@@ -315,12 +315,21 @@ function drawTimeline() {
 function drawLog() {
   const log = $("log");
   if (log.childElementCount !== app.events.length) {
-    log.innerHTML = app.events.map((e, i) => `<li data-i="${i}" class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}"><span class="seq">${esc(e.sequence)}</span><span>${esc(M.describe(e, app.final))}</span></li>`).join("");
+    const noise = M.noiseFlags(app.events);
+    const hidden = noise.filter(Boolean).length;
+    $("log-noise").textContent = hidden ? (log.classList.contains("all") ? `Hide ${hidden} routine agent lines` : `Show ${hidden} routine agent lines`) : "";
+    log.innerHTML = app.events.map((e, i) => `<li data-i="${i}" class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}${noise[i] ? " noise" : ""}"><span class="seq">${esc(e.sequence)}</span><span>${esc(M.describe(e, app.final))}</span></li>`).join("");
   }
   [...log.children].forEach((li, i) => { li.classList.toggle("future", i >= app.cursor); li.classList.toggle("now", i === app.cursor - 1); });
   const now = log.children[app.cursor - 1];
   if (now && (now.offsetTop < log.scrollTop || now.offsetTop > log.scrollTop + log.clientHeight - 30)) log.scrollTo({ top: now.offsetTop - log.clientHeight / 2, behavior: app.timer ? "smooth" : "auto" });
 }
+
+$("log-noise").addEventListener("click", () => {
+  const log = $("log"); log.classList.toggle("all");
+  const n = log.querySelectorAll("li.noise").length;
+  $("log-noise").textContent = log.classList.contains("all") ? `Hide ${n} routine agent lines` : `Show ${n} routine agent lines`;
+});
 
 function drawChrome(state) {
   const b = $("banner");

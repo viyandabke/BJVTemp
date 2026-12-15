@@ -100,6 +100,8 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 #log li { display:flex; gap:12px; padding:5px 2px; border-bottom:1px solid var(--line); font-size:15px; cursor:pointer; }
 #log li:hover { background:#ebebeb; }
 #log .seq { color:var(--grey); width:34px; flex:none; text-align:right; }
+#log li.noise { display:none; } #log.all li.noise { display:flex; color:#8a8a8a; font-size:13px; }
+#log-wrap .linkish { font-size:13px; font-weight:400; margin-left:10px; background:none; border:none; padding:0; text-decoration:underline; cursor:pointer; color:var(--grey); }
 #log li.future { color:#b5b5b5; } #log li.key { font-weight:600; } #log li.now { background:#fff3c4; }
 
 /* shared card styles for board and assumptions */
