@@ -17,6 +17,7 @@ from engine.models import (
 from engine.ports import Evaluator, Workspace
 from evals.evidence import load_verified_artifact
 from evals.runtime_adapter import EvalsKVEvaluator
+from engine.runtime.evaluator_adapter import InterimKVEvaluator  # noqa: F401  alias kept for tests added on other branches
 
 
 def _git(cwd: Path, *args: str) -> str:

@@ -44,34 +44,34 @@ def gate_two_sources() -> Gate:
     return Gate("two_distinct_sources", "pass", ", ".join(p.name for p in SOURCES))
 
 
-def _probe(phase: str, timeout: int = 600) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "evals.cognee_probe", phase],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+def _fresh_recall_phase(*args: str, timeout: int = 600) -> tuple[subprocess.CompletedProcess[str], dict]:
+    """Run one fresh-recall phase in its own process; returns (process, parsed JSON or {})."""
+
+    proc = subprocess.run([sys.executable, "-m", "evals", "fresh-recall", *args], cwd=REPO_ROOT,
+                          capture_output=True, text=True, timeout=timeout, check=False)
+    start = proc.stdout.find("{")
+    try:
+        return proc, json.loads(proc.stdout[start:]) if start >= 0 else {}
+    except json.JSONDecodeError:
+        return proc, {}
 
 
 def gate_cognee_fresh_process_recall() -> Gate:
-    """Load in one process, exit, recall in a brand-new process."""
+    """Persist a verified discovery through the engine's CogneeMemory in one process, exit,
+    then recall that exact discovery id from Cognee Cloud in a brand-new process."""
 
     name = "cognee_fresh_process_recall"
-    try:
-        import cognee  # noqa: F401
-    except ImportError:
-        return Gate(name, "skipped", "cognee is not installed in this environment")
     if os.environ.get("EVALS_COGNEE_LIVE") != "1":
-        return Gate(name, "skipped", "set EVALS_COGNEE_LIVE=1 (uses configured LLM credentials)")
-    load = _probe("load")
-    if load.returncode != 0:
-        return Gate(name, "fail", f"load phase failed: {load.stderr[-400:]}")
-    recall = _probe("recall")
-    if recall.returncode != 0:
-        return Gate(name, "fail", f"recall phase failed: {recall.stderr[-400:]}")
-    return Gate(name, "pass", recall.stdout.strip()[-400:])
+        return Gate(name, "skipped", "set EVALS_COGNEE_LIVE=1 with COGNEE_SERVICE_URL/COGNEE_API_KEY configured")
+    learn, learned = _fresh_recall_phase("learn")
+    if learn.returncode != 0 or learned.get("status") != "pass":
+        return Gate(name, "fail", f"learn phase did not persist: {(learn.stdout + learn.stderr)[-300:]}")
+    fresh, recalled = _fresh_recall_phase("fresh")
+    ids = (recalled.get("recall") or {}).get("discovery_ids") or []
+    if learned["discovery_id"] in ids:
+        latency = recalled["recall"].get("latency_ms")
+        return Gate(name, "pass", f"fresh process recalled {learned['discovery_id']} from Cognee in {latency} ms")
+    return Gate(name, "fail", f"fresh process did not recall {learned['discovery_id']}: {str(recalled)[-300:]}")
 
 
 def gate_memory_load_bearing() -> Gate:

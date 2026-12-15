@@ -79,11 +79,43 @@ Reading it, under the stated limits:
 - The official dry run (`--dry-run`, no inference) also passes. It reports
   `official=True`, `matched=True` and `deviations=[]`.
 
+## 4. Live agent policy smoke (`live_policy`, n=1, one decision)
+
+Recorded 2026-12-15 about 13:45 PST. This was a single call validating the adapter, not a comparison.
+`LiveAgentPolicy` (model `claude-haiku-5-5`, run through the engine's `ClaudeCodeProvider`)
+was given the performance team's two options and one verified fact: concurrent
+batch_write loses updates.
+
+- Choice: `perf-2` (lock striping). It avoided `perf-1`, which builds on the
+  contradicted assumption. Reason given: "perf-1 would build throughput on a broken primitive".
+- Usage, as reported by the provider: 10,531 input tokens, 787 output tokens, 2 turns, $0.0013
+  (CLI API-price estimate). The decision took 6.7 s.
+- What this shows: the adapter works end to end and the agent acts on delivered facts. It
+  does **not** show savings. The matched B-vs-E comparison still needs Jay's OK (D-016).
+
+## 5. Live fresh-process recall through Cognee Cloud (`live_memory`)
+
+Recorded 2026-12-15 13:57 PST, engine `CogneeMemory` (Cognee Cloud, `cognee` 1.6.13),
+dataset `swarm_tenant_evals_project_seeded_kv_fresh_recall`. Each phase ran as a separate process.
+
+| Phase | Result |
+|---|---|
+| learn | evaluated the seeded snapshot, verified `discovery:05ab773a2afc`, persisted it (receipt `queued`), and confirmed it indexed (`done: 1`) |
+| fresh, with memory | recalled 2 items including `discovery:05ab773a2afc`, latency 1.4 s, not degraded. **First action `perf-2`** |
+| fresh, no memory | **first action `perf-1`** (the strategy that relies on the contradicted assumption) |
+
+- Gate `memory_load_bearing`: **PASS** (live). Artifacts are under `artifacts/evals/fresh_recall/` (gitignored).
+- What happened first: the first learn attempt (13:41) got a `running` acknowledgement, but
+  Cognee stored no data. Recall answered 404 `NoDataError`, and both fresh processes
+  chose `perf-1`. A retry after the dataset existed indexed in about 20 s. This is reported to the
+  engine owner as a write-path issue (first `remember` into a new dataset).
+- The planner is the scripted first-action rule in `fresh_recall.plan_first_action`. Memory
+  is real; the decision rule is deterministic.
+
 ## Not yet run (and why)
 
 | Plan item | Status |
 |---|---|
-| AsynCodeBench with real agents (B vs E, ADPR/DRS) | Needs an `AgentAdapter` that drives our runtime, plus provider credentials and budget approval. |
-| Fresh-process Cognee recall (live) | Needs the `cognee` package and `COGNEE_SERVICE_URL`/`COGNEE_API_KEY`; neither is present in this environment. Code and tests are ready (`EVALS_COGNEE_LIVE=1`). |
-| A–E with LLM agents and real token accounting | Needs an engine `AgentPolicy` adapter. |
+| AsynCodeBench with real agents (B vs E, ADPR/DRS) | `SwarmAgentAdapter` is built and the benchmark loader accepts it (L15). The run needs Docker, `pydantic` in the benchmark venv and Jay's OK (D-016). |
+| A–E with LLM agents and real token accounting | `LiveAgentPolicy` is built (L14, plus the smoke in §4). The matched B-vs-E run needs Jay's OK (D-016): `python -m evals experiment --policy live --config B_independent_swarm --config E_full_system --approved-by <name>`. |
 | SWE-bench Verified, GSO, ChainSWE, Terminal-Bench (P1/P2) | Not attempted. |

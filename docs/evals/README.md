@@ -123,68 +123,61 @@ a container as well.
 
 ## Still to develop
 
-Status as of 2026-12-15 (main `56f7780`). Items are ordered by priority. Each one
-names its owner and the evidence that would count as done. Nothing below has
-been run or measured yet; see [RESULTS.md](RESULTS.md) for what has.
+Status as of 2026-12-15 14:00 PST (branch `evals-runtime-wiring`). Items are ordered by priority.
+Each one names its owner and what counts as done. See [RESULTS.md](RESULTS.md) for
+everything that has actually run.
 
 ### P0 — needed for the demo claims
 
-1. **Wire `evals.api` into the live orchestrator (evals + engine).**
-   The orchestrator still grades work with `engine/runtime/evaluator_adapter.py`
-   (`InterimKVEvaluator`) against `workloads/kvstore/`, while this package grades
-   `fixtures/workloads/concurrent_kv/`. Two workloads and two verifiers means
-   live runs don't benefit from the anti-cheat checks, the reference-fix control
-   or the scoped verification tested here.
-   - Add an adapter matching the orchestrator's call shape,
-     `evaluate(candidate, workspace)`, that maps `workspace.path` to a
-     `path:` snapshot and calls `evals.api.evaluate`.
-   - Pick one workload. Either port the `kvstore` interface onto the trusted
-     `Backend` and deterministic scheduler, or add a `workloads/kvstore` profile
-     to `checks.py` with the same trusted-harness overwrite the interim adapter does.
-   - Keep the interim adapter's snapshot-drift refusal: re-verify only when HEAD
-     and the tracked files are unchanged.
-   - Done when the orchestrator imports `evals.api`, `tests/runtime` passes with
-     it, and the interim adapter is deleted.
+1. **Wire the evals rules into the live orchestrator: DONE (`968cdf5`, agreed by Jay).**
+   `scripts/demo_run.py` and `tests/runtime` now use `evals.runtime_adapter.EvalsKVEvaluator`.
+   It keeps the runtime's `workloads/kvstore` (D-013) and the D-017 outcome rule,
+   and adds a scrubbed candidate environment (the interim adapter passed host
+   LLM credentials to agent code), checksummed evidence with stateless
+   verification, scope checks, staged-edit drift detection, an identical
+   counterexample on rerun, and the reference-fix control
+   (`fixtures/workloads/kvstore_runtime/reference_fix/`, never seeded to agents).
+   `engine/runtime/evaluator_adapter.py` is now just an alias for in-flight branches.
+   Evidence: L13 (8 tests); `tests/runtime` 55 passed; full suite 269 passed, 5 skipped.
+   - Remaining: delete the alias once no branch imports `InterimKVEvaluator`.
 
-2. **Live fresh-process Cognee recall (evals; credentials from the engine owner).**
-   The code and tests exist (`evals/experiments/fresh_recall.py`, L11, the
-   `memory_load_bearing` gate). They have never run against real Cognee here:
-   the `cognee` package is not installed in this venv, and `.env` has no
-   `COGNEE_SERVICE_URL` or `COGNEE_API_KEY`.
-   - Done when `EVALS_COGNEE_LIVE=1 python -m evals gates` reports PASS for both
-     `cognee_fresh_process_recall` and `memory_load_bearing`, and the two
-     fresh-phase artifacts are recorded in RESULTS.md.
-   - The probe's `cognee.add/cognify/search` signatures in
-     `evals/cognee_probe.py` are unverified; align them with the engine's
-     `CogneeMemory` (Cognee Cloud client) or delete the probe in favor of
-     `fresh_recall.py`.
+2. **Live fresh-process Cognee recall: DONE (measured 2026-12-15 13:57 PST).**
+   Against Cognee Cloud through the engine's `CogneeMemory`, one process verified and persisted the
+   discovery and exited. A brand-new process recalled it (2 items, 1.4 s) and its first action
+   was `perf-2`. The same planner without memory chose `perf-1`. The
+   `memory_load_bearing` gate passes live (`EVALS_COGNEE_LIVE=1`). The
+   `cognee_fresh_process_recall` gate now uses the same cloud path: learn, then recall the
+   exact discovery id in a new process. The old local-Cognee probe
+   (`evals/cognee_probe.py`, which ran litellm/OpenAI) is removed. See RESULTS.md §5.
+   - Engine follow-up (reported to Jay): the first `remember` into a brand-new dataset was
+     acknowledged as `running`, but no data was stored (`list_data` was empty), so the outbox stays
+     `pending_index` forever. A retry into the now-existing dataset indexed within about 20 s.
 
-3. **Live agent policy for A–E (engine + evals).**
-   The seeded experiment's workers are scripted (`synthetic_policy`), so its
-   savings are partly by construction and token/cost fields are `null`.
-   - Pull the strategy-choice logic in `seeded.Runner._choose`/`_eligible` out
-     into a policy interface (`choose(worker, remaining, context) -> Strategy | None`).
-   - Implement a live policy on `engine.agents.claude_code`: the agent gets its
-     task, its recalled or pushed context, and writes a candidate into a worktree,
-     which is then evaluated with `path:` snapshots.
-   - Record per-agent input/output tokens and cost, plus controller, memory and
-     verifier calls, under one token budget for every configuration.
-   - Done when one matched B-vs-E pair runs with real agents and the export has
-     non-null tokens and cost. Label the result preliminary (n=1).
+3. **Live agent policy for A–E: BUILT (`2ee5310`); the comparison run is waiting for Jay's OK.**
+   Owner: evals only (D-016). The engine supplies the provider and does not
+   implement a second policy. `evals/experiments/policy.py` has `ScriptedPolicy`
+   (default, recorded results unchanged) and `LiveAgentPolicy`, which runs the
+   engine's `ClaudeCodeProvider`. The agent sees neutral option descriptions and
+   exactly the facts its configuration delivered, and it chooses. Tokens and cost
+   are provider-reported. With a live policy, only E's system pruning is enforced:
+   in C and D, acting on a delivered fact is the agent's own decision.
+   Evidence: L14 (fake provider) and one live smoke decision (see RESULTS.md §4).
+   - Done when one matched B-vs-E pair runs with
+     `python -m evals experiment --policy live --config B_independent_swarm --config E_full_system --approved-by <name>`.
+     The CLI refuses a live run without `--approved-by` (D-016). Label n=1 preliminary.
 
-4. **AsynCodeBench with our runtime (evals; needs the engine runtime and a budget).**
-   The harness, dry run, dependency loading and ADPR/DRS recomputation work.
-   The only run so far used the benchmark's no-code diagnostic agent.
-   - Write `asyncodebench_agent.py:SwarmAgentAdapter(agents.AgentAdapter)`
-     whose `execute(request)` hands the assignment (`instruction`,
-     `writable_paths`, `dependency_annotations`) to our runtime and returns
-     tokens, cost and events. The harness keeps protocol, checkers and grading.
-   - Run cachetools with `async_private` as the baseline (B, the official
-     OpenHands adapter) and as the full system (E, our adapter), same model and budget.
-   - Record ADPR, DRS, elapsed time and tokens at each checker transition with
-     `parse_run`, and check `metrics_agree_with_official`.
-   - Done when two credible matched runs are recorded. The plan's rule: two credible
-     runs beat ten superficial integrations.
+4. **AsynCodeBench with our runtime: ADAPTER BUILT (`5518c71`); the run is waiting for Jay's OK.**
+   `evals/external/asyncodebench_agent.py:SwarmAgentAdapter` implements the
+   benchmark's `AgentAdapter`. It copies the harness workspace out, runs our
+   agent with the dependency notes published by the producers its annotations
+   name, writes back only files under `writable_paths`, and returns tokens and
+   cost. The benchmark's own loader accepts it (`--agent-import-path`).
+   Evidence: L15 (local workspace, fake provider).
+   - Before a run: install `pydantic` into the benchmark venv and put this repo
+     on its `PYTHONPATH`. Run cachetools `async_private` with the official
+     OpenHands adapter (B) and with this adapter (E), on the same model and
+     budget, then check `metrics_agree_with_official`.
+   - Done when two credible matched runs are recorded.
 
 5. **Event-log export for the frontend (evals; schema from the facilitator).**
    Experiment runs export plan-format JSON but not canonical `RuntimeEvent`s.
