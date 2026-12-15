@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01TRjrYQE23Wk14PvXwSnn2M",
+  "agent_id": "a294dbe7dfe43ca98",
+  "subagent_type": "general-purpose",
+  "task_description": "Core events: SQLite store + SSE",
+  "token_usage": {
+    "input_tokens": 60,
+    "cache_creation_tokens": 89013,
+    "cache_read_tokens": 1907700,
+    "output_tokens": 33030,
+    "api_call_count": 29
+  },
+  "started_at": "2026-12-15T12:03:16.37591-08:00",
+  "completed_at": "2026-12-15T12:07:49.72279-08:00"
+}
