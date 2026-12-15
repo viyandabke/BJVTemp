@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -85,6 +86,11 @@ def build_runtime(
     from engine.runtime.workload import load_workload
 
     artifacts.mkdir(parents=True, exist_ok=True)
+    # Agents inherit PATH (env allowlist). Put this interpreter's bin first so their `python -m pytest`
+    # finds the venv's pytest instead of a system Python without it (run-8190996fd3c3).
+    bin_dir = str(Path(sys.executable).parent)
+    if os.environ.get("PATH", "").split(os.pathsep)[0] != bin_dir:
+        os.environ["PATH"] = os.pathsep.join([bin_dir, os.environ.get("PATH", "")])
     workload_spec = load_workload(workload)
     store = SQLiteEventStore(db or artifacts / "events.sqlite")
     memory = build_memory(no_memory, artifacts)
@@ -133,7 +139,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--mode", choices=["reactive", "frontier"], default="frontier",
                    help="frontier (default since 13:30) or reactive (= demo-safe behavior)")
     p.add_argument("--proposals", type=Path, default=None, help="frontier only: scripted proposals file")
-    p.add_argument("--turn-limit", type=int, default=6)
+    p.add_argument("--turn-limit", type=int, default=10)
     p.add_argument("--wall-clock", type=float, default=240.0, help="per-agent seconds")
     p.add_argument("--usd-limit", type=float, default=0.50, help="per-agent USD")
     args = p.parse_args(argv)

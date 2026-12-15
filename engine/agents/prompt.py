@@ -87,7 +87,10 @@ def build_prompt(request: AgentRunRequest) -> str:
         "- Only create or modify files inside the current working directory.\n"
         "- Do not access the network, credentials, or files outside this directory.\n"
         "- Keep changes minimal and focused on the objective.\n"
-        "- Run the project's tests (e.g. `pytest -q` or `python -m pytest -q`) "
+        "- Turns are limited. Inspect files with Read, Glob and Grep, and change them with Edit or Write. "
+        "Bash only accepts a single plain `python ...` or `pytest ...` command: no `&&`, `;`, pipes, "
+        "redirects, heredocs, `cat`, `ls` or `git` (those are denied and waste a turn).\n"
+        "- Run the project's tests with exactly `python -m pytest -q` "
         "before finishing, and fix failures you introduced."
     )
 
