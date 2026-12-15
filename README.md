@@ -139,7 +139,7 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | Shared memory across agents and teams | ✅ One Cognee dataset per project, read and written by every agent role. |
 | Real actions | ✅ Agents edit real worktrees and trusted probes run. Pause, prune and replan happen live. |
 | Visible memory | ✅ The UI shows when each finding was saved, how many times it was recalled, and links to the work it affected. |
-| Snyk | ✅ Dependency issues cut from 120 to 17 by upgrading Cognee to 1.6.13 with security floors. 16 of the 17 have no fixed release (see [Security](#security-5)). |
+| Snyk | ✅ Code scan: 0 high, 0 medium, 28 low. Dependency issues cut from 120 to 17 by upgrading Cognee to 1.6.13 with security floors. 16 of the 17 have no fixed release (see [Security](#security-5)). |
 | Memory that learns | ✅ `POST /memory/feedback` writes confirm/correct/retract verdicts into Cognee, and `GET /memory/recall` returns them in later recalls, including after a restart. |
 | App explains its own development | ✅ The D-019 checkpoint excerpt (`data/checkpoint_01M9XTVCVFPB7C4CGA1ECSSES0.md`, ID on the first line) is loaded into Cognee. `python -m scripts.checkpoint_memory ask "..."`, run from a fresh process, recalls it with its checkpoint ID. |
 | Ontology grounding | ⚠️ Partial. `engine/memory/ontology/swarm.ttl` defines our entities (Discovery, Constraint, Predicate, Candidate, Agent, Team, Evidence, Checkpoint, Decision) and relations (contradicts, relies_on, repairs, evidenced_by, recorded_in_checkpoint). It's uploaded to Cognee Cloud, and every write sends its `ontology_key`; a real grounded write was accepted and indexed. We haven't yet checked that the resulting graph nodes are typed by these classes. |
@@ -323,7 +323,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
   - The first dependency scan found 120 issues (10 critical, 67 high), all from `cognee` 1.6.2's transitive pins or `httpx`.
   - **Fixed down to 17.** Cognee 1.6.13 relaxed those pins, so `requirements.txt` now requires it plus security floors (pillow ≥ 13, litellm ≥ 1.108, pypdf ≥ 7.2, filelock ≥ 4.2.12, cryptography ≥ 50). `pip check` is clean and the suite passes.
   - Of the 17 left, 16 have no fixed release (orjson, litellm, httpx and others). Gunicorn's fix (27.0.0) is blocked by Cognee's `<24` pin, and we serve with Uvicorn.
-  - Snyk Code was not enabled for the organization, so no static code scan has run.
+  - Snyk Code (static analysis) at 15:47 PST: **0 high, 0 medium, 28 low**. We fixed the 3 mediums (command injection in the benchmark runner, an open redirect in the web app, tar slip in the workspace mirror). The 28 lows are path-traversal notes on local CLI, script and test paths that operators choose themselves.
 - **Not claimed.** Git worktrees separate files, but they are not a security sandbox.
 
 ---

@@ -37,10 +37,13 @@ a reachability claim.
 **Platform note:** the new wheels (lancedb 0.39, onnxruntime ≥ 1.24) are arm64-only on macOS. On Apple Silicon, create the
 venv with a native arm64 Python (e.g. `uv venv --python cpython-3.12-macos-aarch64`); an x86_64/Rosetta Python can't resolve them.
 
-## `snyk code test` (static analysis): not run
+## `snyk code test` (static analysis): final scan 15:47 PST
 
-The scan returned "Snyk Code is not supported for your current organization" at 13:45 PST. Snyk Code has to be enabled in
-the org settings. See the update below if it was enabled and re-run.
+**0 high, 0 medium, 28 low.** The 3 mediums from the 15:40 scan are fixed: `python/CommandInjection` (the AsynCodeBench runner
+now uses a constant `bash -c` program and passes CLI values as positional args), `javascript/OR` (the web app's
+127.0.0.1 → localhost redirect is gone; the API allows 127.0.0.1 origins), and `python/TarSlip` (every tar member is checked
+to stay inside the destination before `extractall`). The 28 lows are `python/PT` and test-only command-injection notes on
+local operator-chosen paths in `evals/`, `scripts/` and `tests/`; none of them is a remote API input.
 
 ## Related controls (existing, not new)
 
