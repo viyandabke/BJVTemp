@@ -297,3 +297,28 @@ class Evaluator(Protocol):
     async def verify_constraint(self, discovery: Discovery) -> bool:
         """Deterministically re-check a proposed discovery's evidence and scope."""
         ...
+
+
+# --------------------------------------------------------------------------
+# Run control  (implemented by the orchestrator; called by apps/server)
+# --------------------------------------------------------------------------
+
+
+class StartRunRequest(PortModel):
+    objective: str
+    team_ids: list[str] = Field(default_factory=lambda: ["team-infra", "team-performance", "team-security"])
+    workload: str = "kvstore"
+    tenant_id: str = "local-tenant"
+    project_id: str = "local-project"
+    budget: Budget = Field(default_factory=Budget)
+
+
+@runtime_checkable
+class RunController(Protocol):
+    async def start_run(self, request: StartRunRequest) -> str:
+        """Create a run, emit run.started, schedule agents; return run_id immediately."""
+        ...
+
+    async def pause_agent(self, agent_id: str, reason: str) -> bool: ...
+
+    async def pause_run(self, run_id: str, reason: str) -> bool: ...

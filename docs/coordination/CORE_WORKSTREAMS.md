@@ -7,7 +7,7 @@ Need a port change? Report it to the lead; do not edit the port.
 
 | Workstream | Branch | Worktree | Owns |
 |---|---|---|---|
-| Events | `core-events` | `.claude/worktrees/core-events` | `engine/events/store.py`, `engine/events/sqlite_store.py`, `apps/server/**`, `tests/events/**`, `tests/server/**` |
+| Events | `core-events` | `.claude/worktrees/core-events` | `engine/events/store.py`, `engine/events/sqlite_store.py`, `engine/events/projection.py`, `apps/server/**`, `tests/events/**`, `tests/server/**` |
 | Agents | `core-agents` | `.claude/worktrees/core-agents` | `engine/agents/**`, `tests/agents/**` |
 | Workspace | `core-workspace` | `.claude/worktrees/core-workspace` | `engine/runtime/workspace.py`, `tests/runtime/test_workspace*.py` |
 | Memory | `core-memory` | `.claude/worktrees/core-memory` | `engine/memory/**`, `tests/memory/**`, `scripts/cognee_smoke.py` |
