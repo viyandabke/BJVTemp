@@ -1,0 +1,12 @@
+{"sequence": 1, "run_id": "fixture", "type": "run.started", "payload": {"goal": "Concurrent KV store"}, "synthetic": true}
+{"sequence": 2, "run_id": "fixture", "type": "candidate.created", "payload": {"id": "root", "parent_ids": []}, "synthetic": true}
+{"sequence": 3, "run_id": "fixture", "type": "candidate.created", "payload": {"id": "a", "parent_ids": ["root"], "team_id": "infra"}, "synthetic": true}
+{"sequence": 4, "run_id": "fixture", "type": "candidate.created", "payload": {"id": "b", "parent_ids": ["root"], "team_id": "performance"}, "synthetic": true}
+{"sequence": 5, "run_id": "fixture", "type": "candidate.created", "payload": {"id": "c", "parent_ids": ["root"], "team_id": "security"}, "synthetic": true}
+{"sequence": 6, "run_id": "fixture", "type": "discovery.learned", "payload": {"id": "d1", "summary": "Illustrative counterexample: batch write not atomic"}, "synthetic": true}
+{"sequence": 7, "run_id": "fixture", "type": "memory.persisted", "payload": {"discovery_id": "d1"}, "synthetic": true}
+{"sequence": 8, "run_id": "fixture", "type": "constraint.invalidated", "payload": {"candidate_ids": ["b", "c"], "discovery_id": "d1"}, "synthetic": true}
+{"sequence": 9, "run_id": "fixture", "type": "agent.replanned", "payload": {"candidate_id": "b"}, "synthetic": true}
+{"sequence": 10, "run_id": "fixture", "type": "candidate.created", "payload": {"id": "b2", "parent_ids": ["b"]}, "synthetic": true}
+{"sequence": 11, "run_id": "fixture", "type": "candidate.fused", "payload": {"id": "f", "parent_ids": ["a", "b2"]}, "synthetic": true}
+{"sequence": 12, "run_id": "fixture", "type": "goal.satisfied", "payload": {"candidate_id": "f"}, "synthetic": true}
