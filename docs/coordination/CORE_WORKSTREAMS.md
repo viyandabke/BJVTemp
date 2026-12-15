@@ -18,3 +18,10 @@ Merge order into `core` (lead only): workspace, events, agents, memory, orchestr
 
 Shared Python env: `/Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core/.venv` (3.12). Run tests from your
 worktree root as `<venv>/bin/python -m pytest -q`. Commit small and often on your branch; do not push.
+
+## Entire provenance (judged — required for every agent/session)
+- At session start, record intent as its own shell call: `echo "Entire-Session-Intent: <workstream - what you are building>"`
+  (plain words, no quotes inside, no secrets). Re-run it if your direction changes.
+- Every commit body includes `Decision:` (what you chose and why) and `Verified:` (exact command + result).
+  Commits are what create Entire checkpoints, so commit at each meaningful step.
+- Never put secrets (keys, service URLs with tokens) in commits, intents, logs, or output.
