@@ -255,3 +255,22 @@ def test_demo_run_frontier_flags() -> None:
     assert demo_run.parse_args([]).mode == "reactive" and demo_run.parse_args([]).max_concurrency == 3
     with pytest.raises(SystemExit):
         demo_run.parse_args(["--proposals", str(EXAMPLE)])
+
+
+@pytest.mark.asyncio
+async def test_outcomes_follow_declared_predicates_with_the_shipped_registry(tmp_path: Path) -> None:
+    from engine.runtime.orchestrator import load_predicates
+    provider = FrontierProvider(_example(), hold={"P2"}, release_on="I2")
+    store = RecordingEventStore()
+    controller = Orchestrator(
+        event_store=store,
+        workspace_manager=GitWorktreeManager(tmp_path / "w", tmp_path / "wa"),
+        memory=RecordingMemory(), agent_provider=provider,
+        evaluator=InterimKVEvaluator(timeout_seconds=10), artifacts_root=tmp_path / "a",
+        mode="frontier", max_concurrency=2,
+    )
+    assert set(controller.predicates) == set(REGISTRY)
+    events = await _run(controller, store)
+    by_id = {p.candidate_id: name for name, p in _created(events).items()}
+    outcomes = {by_id[e.payload.candidate_id]: e.payload.outcome.value for e in events if e.type == "evaluation.completed"}
+    assert outcomes == {"I1": "failed", "P2": "passed", "I2": "passed"}
