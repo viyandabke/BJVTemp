@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from .base import ContractModel, TimeStampedContract
 from .domain import (
@@ -72,6 +72,13 @@ class AgentStartedPayload(ContractModel):
     model: str
 
 
+class AgentLeasedPayload(ContractModel):
+    agent_id: str
+    candidate_id: str
+    lease_id: str
+    expires_at: AwareDatetime
+
+
 class AgentOutputPayload(ContractModel):
     agent_id: str
     candidate_id: str
@@ -127,6 +134,12 @@ class DiscoveryStatusChangedPayload(ContractModel):
     superseded_by_id: str | None = None
 
 
+class ConstraintVerifiedPayload(ContractModel):
+    discovery_id: str
+    evidence_ids: list[str]
+    verifier_id: str
+
+
 class ImpactAnalyzedPayload(ContractModel):
     discovery_id: str
     direct_candidate_ids: list[str]
@@ -149,6 +162,18 @@ class CandidateFusedPayload(ContractModel):
     candidate_id: str
     parent_ids: list[str]
     snapshot_id: str
+
+
+class FrontierPrunedPayload(ContractModel):
+    candidate_ids: list[str]
+    discovery_id: str
+    reason: str
+
+
+class CheckpointLinkedPayload(ContractModel):
+    checkpoint_id: str
+    commit_sha: str
+    session_id: str
 
 
 class GoalUpdatedPayload(ContractModel):
@@ -188,6 +213,11 @@ class CandidateStatusChangedEvent(RuntimeEventBase):
 class AgentStartedEvent(RuntimeEventBase):
     type: Literal["agent.started"]
     payload: AgentStartedPayload
+
+
+class AgentLeasedEvent(RuntimeEventBase):
+    type: Literal["agent.leased"]
+    payload: AgentLeasedPayload
 
 
 class AgentOutputEvent(RuntimeEventBase):
@@ -230,6 +260,11 @@ class DiscoveryStatusChangedEvent(RuntimeEventBase):
     payload: DiscoveryStatusChangedPayload
 
 
+class ConstraintVerifiedEvent(RuntimeEventBase):
+    type: Literal["constraint.verified"]
+    payload: ConstraintVerifiedPayload
+
+
 class ImpactAnalyzedEvent(RuntimeEventBase):
     type: Literal["impact.analyzed"]
     payload: ImpactAnalyzedPayload
@@ -243,6 +278,16 @@ class KnowledgeTransferredEvent(RuntimeEventBase):
 class CandidateFusedEvent(RuntimeEventBase):
     type: Literal["candidate.fused"]
     payload: CandidateFusedPayload
+
+
+class FrontierPrunedEvent(RuntimeEventBase):
+    type: Literal["frontier.pruned"]
+    payload: FrontierPrunedPayload
+
+
+class CheckpointLinkedEvent(RuntimeEventBase):
+    type: Literal["checkpoint.linked"]
+    payload: CheckpointLinkedPayload
 
 
 class GoalUpdatedEvent(RuntimeEventBase):
@@ -265,6 +310,7 @@ RuntimeEvent: TypeAlias = Annotated[
     | CandidateCreatedEvent
     | CandidateStatusChangedEvent
     | AgentStartedEvent
+    | AgentLeasedEvent
     | AgentOutputEvent
     | AgentPausedEvent
     | AgentReplannedEvent
@@ -273,12 +319,14 @@ RuntimeEvent: TypeAlias = Annotated[
     | MemoryPersistedEvent
     | DiscoveryLearnedEvent
     | DiscoveryStatusChangedEvent
+    | ConstraintVerifiedEvent
     | ImpactAnalyzedEvent
     | KnowledgeTransferredEvent
     | CandidateFusedEvent
+    | FrontierPrunedEvent
+    | CheckpointLinkedEvent
     | GoalUpdatedEvent
     | BudgetChangedEvent
     | RunCompletedEvent,
     Field(discriminator="type"),
 ]
-

@@ -106,3 +106,47 @@ def test_event_requires_timezone_aware_timestamp() -> None:
 
     with pytest.raises(ValidationError):
         TypeAdapter(RuntimeEvent).validate_python(raw)
+
+
+@pytest.mark.parametrize(
+    ("event_type", "payload"),
+    [
+        (
+            "agent.leased",
+            {
+                "agent_id": "agent-1",
+                "candidate_id": "candidate-1",
+                "lease_id": "lease-1",
+                "expires_at": "2026-12-15T12:00:00-08:00",
+            },
+        ),
+        (
+            "constraint.verified",
+            {
+                "discovery_id": "discovery-1",
+                "evidence_ids": ["evidence-1"],
+                "verifier_id": "evaluator-1",
+            },
+        ),
+        (
+            "frontier.pruned",
+            {
+                "candidate_ids": ["candidate-1"],
+                "discovery_id": "discovery-1",
+                "reason": "Verified scoped contradiction",
+            },
+        ),
+        (
+            "checkpoint.linked",
+            {
+                "checkpoint_id": "checkpoint-1",
+                "commit_sha": "abc123",
+                "session_id": "session-1",
+            },
+        ),
+    ],
+)
+def test_spec_required_event_variants_are_supported(event_type: str, payload: dict) -> None:
+    event = TypeAdapter(RuntimeEvent).validate_python(envelope(event_type, payload))
+
+    assert event.type == event_type

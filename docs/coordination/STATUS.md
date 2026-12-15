@@ -1,6 +1,6 @@
 # Coordination status
 
-Last updated: 2026-12-15 11:32 PST
+Last updated: 2026-12-15 11:40 PST
 
 ## Repository state
 
@@ -19,12 +19,18 @@ Completed on the foundation branch:
 - Replace dual-maintained contracts with canonical Pydantic models and generated schemas.
 - Validate typed replay fixtures and fixture API.
 
-Foundation verification on `0ebbbc5` plus the pending D-007 decision change:
+Foundation verification after the independent review fix pass:
 
 - `.venv/bin/python scripts/generate_schemas.py --check` — passed.
-- `.venv/bin/python -m pytest -q` — 29 passed.
+- `.venv/bin/python -m pytest -q` — 38 passed.
 - `.venv/bin/python -m compileall -q apps engine evals scripts` — passed.
-- `git diff --check` — passed.
+- `git diff --check b11ea59` — passed across the complete foundation range.
+
+The review fixes exclude inactive/terminal candidates and invalid dependency
+edges from impact propagation, generate every public domain schema, restore
+four specification-required event variants, reject non-object fixture input,
+and keep synthetic references causally ordered. D-008 records the coordinated
+event compatibility completion.
 
 A focused Codex CLI session `01a27b2f-43b1-7f80-82c7-1d5623da42a6` reviewed and recorded the foundation contract freeze in D-007. Commit `a03a9e6` created and was inspected as Entire checkpoint `01M9XK0WYBNWPXYMD6YRT644DA`; Entire reports 0 redactions and one tracked decision file. The checkpoint has not been pushed and is not yet accessible on origin.
 

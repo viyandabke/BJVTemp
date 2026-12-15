@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from engine.models import (
     ApplicabilityScope,
     Assumption,
+    AssumptionStatus,
     Candidate,
     CandidateStatus,
     DependencyEdge,
@@ -36,13 +37,17 @@ def scope(
     )
 
 
-def assumption(candidate_scope: ApplicabilityScope) -> Assumption:
+def assumption(
+    candidate_scope: ApplicabilityScope,
+    status: AssumptionStatus = AssumptionStatus.ACTIVE,
+) -> Assumption:
     return Assumption(
         id=f"assumption-{candidate_scope.snapshot_id}",
         key="kv.batch_write.atomic",
         operator="eq",
         expected_value=True,
         applicability=candidate_scope,
+        status=status,
     )
 
 
@@ -52,6 +57,10 @@ def candidate(
     candidate_scope: ApplicabilityScope | None = None,
     depends_on: list[str] | None = None,
     include_assumption: bool = True,
+    assumption_status: AssumptionStatus = AssumptionStatus.ACTIVE,
+    candidate_status: CandidateStatus = CandidateStatus.EXPLORING,
+    dependencies_required: bool = True,
+    dependency_consumer_id: str | None = None,
 ) -> Candidate:
     return Candidate(
         id=candidate_id,
@@ -59,14 +68,15 @@ def candidate(
         team_id=f"team-{candidate_id}",
         goal_version=1,
         snapshot_id=f"git:{candidate_id}",
-        status=CandidateStatus.EXPLORING,
-        assumptions=[assumption(candidate_scope or scope())] if include_assumption else [],
+        status=candidate_status,
+        assumptions=[assumption(candidate_scope or scope(), assumption_status)] if include_assumption else [],
         dependency_edges=[
             DependencyEdge(
                 id=f"edge-{candidate_id}-{producer}",
-                consumer_candidate_id=candidate_id,
+                consumer_candidate_id=dependency_consumer_id or candidate_id,
                 producer=ResourceRef(kind=ResourceKind.CANDIDATE, id=producer),
                 kind=DependencyKind.REQUIRES,
+                required=dependencies_required,
             )
             for producer in (depends_on or [])
         ],
@@ -153,3 +163,54 @@ def test_dependency_cycles_do_not_loop_or_duplicate_results() -> None:
 
     assert result.direct_candidate_ids == ["a"]
     assert result.downstream_candidate_ids == ["b"]
+
+
+def test_superseded_assumption_is_not_a_current_direct_impact() -> None:
+    result = analyze_impact(
+        [candidate("performance", assumption_status=AssumptionStatus.SUPERSEDED)],
+        discovery(),
+    )
+
+    assert result.direct_candidate_ids == []
+
+
+def test_terminal_candidate_is_not_returned_as_impacted() -> None:
+    result = analyze_impact(
+        [candidate("performance", candidate_status=CandidateStatus.PRUNED)],
+        discovery(),
+    )
+
+    assert result.direct_candidate_ids == []
+
+
+def test_optional_dependency_does_not_propagate_hard_reassessment() -> None:
+    candidates = [
+        candidate("performance"),
+        candidate(
+            "security",
+            include_assumption=False,
+            depends_on=["performance"],
+            dependencies_required=False,
+        ),
+    ]
+
+    result = analyze_impact(candidates, discovery())
+
+    assert result.direct_candidate_ids == ["performance"]
+    assert result.downstream_candidate_ids == []
+
+
+def test_dependency_edge_with_wrong_consumer_is_ignored() -> None:
+    candidates = [
+        candidate("performance"),
+        candidate(
+            "security",
+            include_assumption=False,
+            depends_on=["performance"],
+            dependency_consumer_id="different-candidate",
+        ),
+    ]
+
+    result = analyze_impact(candidates, discovery())
+
+    assert result.downstream_candidate_ids == []

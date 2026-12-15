@@ -1,0 +1,35 @@
+{
+  "$defs": {
+    "ResourceKind": {
+      "enum": [
+        "agent",
+        "assumption",
+        "candidate",
+        "component",
+        "discovery",
+        "evidence",
+        "interface",
+        "snapshot"
+      ],
+      "title": "ResourceKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ResourceKind"
+    }
+  },
+  "required": [
+    "kind",
+    "id"
+  ],
+  "title": "ResourceRef",
+  "type": "object"
+}

@@ -89,3 +89,10 @@ def test_fixture_rejects_invalid_typed_payload(tmp_path: Path) -> None:
     with pytest.raises(ValidationError):
         load_event_fixture(path)
 
+
+def test_fixture_rejects_non_object_json(tmp_path: Path) -> None:
+    path = tmp_path / "events.jsonl"
+    path.write_text("[]\n")
+
+    with pytest.raises(FixtureValidationError, match="JSON object"):
+        load_event_fixture(path)

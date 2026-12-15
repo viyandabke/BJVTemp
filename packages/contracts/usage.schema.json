@@ -1,0 +1,43 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "input_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Input Tokens",
+      "type": "integer"
+    },
+    "monetary_cost_usd": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Monetary Cost Usd",
+      "type": "number"
+    },
+    "output_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+    },
+    "tool_calls": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Tool Calls",
+      "type": "integer"
+    },
+    "turns": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Turns",
+      "type": "integer"
+    },
+    "wall_clock_seconds": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Wall Clock Seconds",
+      "type": "number"
+    }
+  },
+  "title": "Usage",
+  "type": "object"
+}

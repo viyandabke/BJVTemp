@@ -152,4 +152,3 @@ For every handoff:
 4. Validate generated/shared artifacts rather than trusting handwritten copies.
 5. Record blockers, compatibility requests, and accepted limitations in `docs/coordination/STATUS.md`.
 6. Integrate only after the relevant gate passes.
-

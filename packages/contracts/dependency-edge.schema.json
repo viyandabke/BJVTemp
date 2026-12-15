@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "DependencyKind": {
+      "enum": [
+        "requires",
+        "implements",
+        "derived_from",
+        "compatible_with"
+      ],
+      "title": "DependencyKind",
+      "type": "string"
+    },
+    "ResourceKind": {
+      "enum": [
+        "agent",
+        "assumption",
+        "candidate",
+        "component",
+        "discovery",
+        "evidence",
+        "interface",
+        "snapshot"
+      ],
+      "title": "ResourceKind",
+      "type": "string"
+    },
+    "ResourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "ResourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "consumer_candidate_id": {
+      "title": "Consumer Candidate Id",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/DependencyKind"
+    },
+    "producer": {
+      "$ref": "#/$defs/ResourceRef"
+    },
+    "required": {
+      "default": true,
+      "title": "Required",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "consumer_candidate_id",
+    "producer",
+    "kind"
+  ],
+  "title": "DependencyEdge",
+  "type": "object"
+}

@@ -9,13 +9,25 @@ from packaging.version import InvalidVersion, Version
 
 from engine.models import (
     ApplicabilityScope,
+    AssumptionStatus,
     Candidate,
+    CandidateStatus,
     DependencyKind,
     Discovery,
     DiscoveryKind,
     DiscoveryStatus,
     ResourceKind,
 )
+
+ACTIVE_CANDIDATE_STATUSES = {
+    CandidateStatus.PROPOSED,
+    CandidateStatus.QUEUED,
+    CandidateStatus.LEASED,
+    CandidateStatus.EXPLORING,
+    CandidateStatus.EVALUATING,
+    CandidateStatus.UNCERTAIN,
+    CandidateStatus.PAUSED,
+}
 
 
 @dataclass(frozen=True)
@@ -70,7 +82,8 @@ def _same_predicate(discovery: Discovery, candidate: Candidate) -> bool:
     if predicate is None:
         return False
     return any(
-        assumption.key == predicate.key
+        assumption.status is AssumptionStatus.ACTIVE
+        and assumption.key == predicate.key
         and assumption.operator == predicate.operator
         and assumption.expected_value == predicate.expected_value
         and _scope_applies(discovery.applicability, assumption.applicability)
@@ -90,15 +103,24 @@ def analyze_impact(
     ):
         return ImpactAnalysis([], [], {})
 
-    direct = sorted(candidate.id for candidate in candidates if _same_predicate(discovery, candidate))
+    direct = sorted(
+        candidate.id
+        for candidate in candidates
+        if candidate.status in ACTIVE_CANDIDATE_STATUSES
+        and _same_predicate(discovery, candidate)
+    )
     direct_set = set(direct)
 
     reverse_dependencies: dict[str, set[str]] = {}
     candidate_ids = {candidate.id for candidate in candidates}
     for candidate in candidates:
+        if candidate.status not in ACTIVE_CANDIDATE_STATUSES:
+            continue
         for edge in candidate.dependency_edges:
             if (
                 edge.kind is DependencyKind.REQUIRES
+                and edge.required
+                and edge.consumer_candidate_id == candidate.id
                 and edge.producer.kind is ResourceKind.CANDIDATE
                 and edge.producer.id in candidate_ids
             ):

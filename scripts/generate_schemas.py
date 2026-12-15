@@ -12,19 +12,45 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from engine.models import (
+    Agent,
+    ApplicabilityScope,
+    Assumption,
     BenchmarkResult,
+    BehaviorDescriptor,
+    Budget,
     Candidate,
+    DependencyEdge,
     Discovery,
     EvaluationResult,
+    Evidence,
+    Goal,
+    Project,
+    ResourceRef,
+    Run,
     RuntimeEvent,
+    Team,
+    Usage,
 )
 
 SCHEMAS = {
+    "agent.schema.json": Agent,
+    "applicability-scope.schema.json": ApplicabilityScope,
+    "assumption.schema.json": Assumption,
     "benchmark-result.schema.json": BenchmarkResult,
+    "behavior-descriptor.schema.json": BehaviorDescriptor,
+    "budget.schema.json": Budget,
     "candidate.schema.json": Candidate,
+    "dependency-edge.schema.json": DependencyEdge,
     "discovery.schema.json": Discovery,
     "evaluation-result.schema.json": EvaluationResult,
+    "evidence.schema.json": Evidence,
+    "goal.schema.json": Goal,
+    "project.schema.json": Project,
+    "resource-ref.schema.json": ResourceRef,
+    "run.schema.json": Run,
     "runtime-event.schema.json": RuntimeEvent,
+    "team.schema.json": Team,
+    "usage.schema.json": Usage,
 }
 
 

@@ -10,11 +10,24 @@ def test_generate_writes_deterministic_contract_files(tmp_path: Path) -> None:
     second = generate(tmp_path)
 
     assert [path.name for path in first] == [
+        "agent.schema.json",
+        "applicability-scope.schema.json",
+        "assumption.schema.json",
+        "behavior-descriptor.schema.json",
         "benchmark-result.schema.json",
+        "budget.schema.json",
         "candidate.schema.json",
+        "dependency-edge.schema.json",
         "discovery.schema.json",
         "evaluation-result.schema.json",
+        "evidence.schema.json",
+        "goal.schema.json",
+        "project.schema.json",
+        "resource-ref.schema.json",
+        "run.schema.json",
         "runtime-event.schema.json",
+        "team.schema.json",
+        "usage.schema.json",
     ]
     assert first_contents == {path.name: path.read_text() for path in second}
 

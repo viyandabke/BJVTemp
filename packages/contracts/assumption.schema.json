@@ -1,0 +1,184 @@
+{
+  "$defs": {
+    "ApplicabilityScope": {
+      "additionalProperties": false,
+      "properties": {
+        "component_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRef"
+          },
+          "title": "Component Refs",
+          "type": "array"
+        },
+        "dependency_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Dependency Versions",
+          "type": "object"
+        },
+        "environment_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Environment Fingerprint"
+        },
+        "evaluator_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluator Version"
+        },
+        "goal_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal Version"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "repository_id": {
+          "title": "Repository Id",
+          "type": "string"
+        },
+        "snapshot_ancestor_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Snapshot Ancestor Ids",
+          "type": "array"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "tenant_id": {
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "project_id",
+        "repository_id"
+      ],
+      "title": "ApplicabilityScope",
+      "type": "object"
+    },
+    "AssumptionStatus": {
+      "enum": [
+        "active",
+        "contradicted",
+        "superseded"
+      ],
+      "title": "AssumptionStatus",
+      "type": "string"
+    },
+    "JsonValue": {},
+    "ResourceKind": {
+      "enum": [
+        "agent",
+        "assumption",
+        "candidate",
+        "component",
+        "discovery",
+        "evidence",
+        "interface",
+        "snapshot"
+      ],
+      "title": "ResourceKind",
+      "type": "string"
+    },
+    "ResourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "ResourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "applicability": {
+      "$ref": "#/$defs/ApplicabilityScope"
+    },
+    "expected_value": {
+      "$ref": "#/$defs/JsonValue"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "operator": {
+      "enum": [
+        "eq",
+        "neq",
+        "lt",
+        "lte",
+        "gt",
+        "gte",
+        "contains"
+      ],
+      "title": "Operator",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/AssumptionStatus",
+      "default": "active"
+    }
+  },
+  "required": [
+    "id",
+    "key",
+    "operator",
+    "expected_value",
+    "applicability"
+  ],
+  "title": "Assumption",
+  "type": "object"
+}

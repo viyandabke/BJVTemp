@@ -154,4 +154,3 @@
 - [ ] Record verified commands and remaining external blockers in status.
 - [ ] Commit status as `docs: record foundation verification`.
 - [ ] Run `entire checkpoint list` and `entire checkpoint explain HEAD`; record the real checkpoint ID without pushing.
-

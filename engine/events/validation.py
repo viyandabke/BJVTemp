@@ -27,6 +27,9 @@ def load_event_fixture(path: Path) -> list[RuntimeEvent]:
         except json.JSONDecodeError as error:
             raise FixtureValidationError(f"line {line_number}: invalid JSON") from error
 
+        if not isinstance(raw, dict):
+            raise FixtureValidationError(f"line {line_number}: event must be a JSON object")
+
         if raw.get("synthetic") is not True:
             raise FixtureValidationError(
                 f"line {line_number}: fixture events require explicit synthetic: true"

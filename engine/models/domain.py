@@ -269,4 +269,3 @@ class BenchmarkResult(ContractModel):
     accepted_outcomes: int = Field(ge=0)
     metrics: dict[str, float] = Field(default_factory=dict)
     limitations: list[str] = Field(default_factory=list)
-

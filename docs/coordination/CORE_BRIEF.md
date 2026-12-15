@@ -76,6 +76,7 @@ Canonical runtime event types are:
 - `candidate.created`
 - `candidate.status_changed`
 - `agent.started`
+- `agent.leased`
 - `agent.output`
 - `agent.paused`
 - `agent.replanned`
@@ -84,9 +85,12 @@ Canonical runtime event types are:
 - `memory.persisted`
 - `discovery.learned`
 - `discovery.status_changed`
+- `constraint.verified`
 - `impact.analyzed`
 - `knowledge.transferred`
 - `candidate.fused`
+- `frontier.pruned`
+- `checkpoint.linked`
 - `goal.updated`
 - `budget.changed`
 - `run.completed`
@@ -338,4 +342,3 @@ Core runtime handoff
 - Contract change requests:
 - Known limitations/blockers:
 ```
-

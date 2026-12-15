@@ -114,4 +114,3 @@ def test_candidate_separates_snapshot_identity_from_agent_identity() -> None:
     assert candidate.snapshot_id == "git:abc123"
     assert candidate.agent_id == "agent-1"
     assert candidate.parent_ids == []
-
