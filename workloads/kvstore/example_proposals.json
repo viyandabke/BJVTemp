@@ -1,0 +1,19 @@
+{
+  "_disclosure": "Scripted proposals for the worked example (NEXT_PHASE.md). They replace only the propose step; execution, evaluation, verification and pruning are live. Label any run using them 'scripted proposals, live execution'.",
+  "team-infra": [
+    {"name": "I1", "approach": "Implement transfer(src, dst, amount) as one batch_write({src: -amount, dst: amount}) call.",
+     "relies_on": ["kv.batch_write.atomic"], "hypotheses": []},
+    {"name": "I2", "approach": "Implement transfer(src, dst, amount) as two increment calls guarded by a dedicated transfer lock.",
+     "relies_on": ["kv.increment.atomic"], "hypotheses": []}
+  ],
+  "team-performance": [
+    {"name": "P2", "approach": "Keep per-key counters and update them with increment instead of batch_write.",
+     "relies_on": ["kv.increment.atomic"], "hypotheses": []},
+    {"name": "P1", "approach": "Buffer updates in memory and flush them periodically with batch_write.",
+     "relies_on": ["kv.batch_write.atomic"], "hypotheses": []}
+  ],
+  "team-security": [
+    {"name": "S1", "approach": "Validate key and value types, then delegate the write to batch_write.",
+     "relies_on": ["kv.batch_write.atomic"], "hypotheses": []}
+  ]
+}

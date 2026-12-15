@@ -29,7 +29,8 @@ from scripts import demo_run  # noqa: E402
 
 async def run(args, timeout: float) -> int:
     store, memory, controller = demo_run.build_runtime(
-        args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db
+        args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db,
+        mode=args.mode, proposals=args.proposals,
     )
     try:
         if args.no_memory:
@@ -56,7 +57,8 @@ async def run(args, timeout: float) -> int:
         seen: set[str] = set()
         for event in events:
             if event.type in {"memory.recalled", "constraint.verified", "knowledge.transferred", "agent.paused",
-                              "agent.replanned", "evaluation.completed", "run.completed"}:
+                              "agent.replanned", "evaluation.completed", "run.completed",
+                              "candidate.created", "frontier.pruned", "impact.analyzed"}:
                 print(f"{event.sequence:>4} {event.type} {event.payload.model_dump_json()[:220]}")
             if (
                 event.type == "agent.output"
@@ -65,6 +67,7 @@ async def run(args, timeout: float) -> int:
             ):
                 seen.add(event.payload.agent_id)
                 print(f"first_output agent={event.payload.agent_id} preview={event.payload.redacted_preview}")
+        print(f"mode={args.mode} proposals={'scripted: ' + str(args.proposals) if args.proposals else 'live agents'}")
         print(f"run_id={run_id} events={len(events)} synthetic=false")
     finally:
         close_memory = getattr(memory, "close", None)

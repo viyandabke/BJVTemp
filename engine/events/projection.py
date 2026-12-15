@@ -68,6 +68,9 @@ def project_graph(events: Iterable[RuntimeEvent]) -> dict[str, Any]:
                     status=_val(p.status),
                     parent_ids=list(p.parent_ids),
                     snapshot_id=p.snapshot_id,
+                    strategy=p.strategy,
+                    assumption_keys=list(p.assumption_keys),
+                    hypotheses=list(p.hypotheses),
                 )
                 ancestry(p.candidate_id, p.parent_ids)
             case "candidate.fused":

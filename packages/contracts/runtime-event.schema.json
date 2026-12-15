@@ -843,9 +843,23 @@
     "CandidateCreatedPayload": {
       "additionalProperties": false,
       "properties": {
+        "assumption_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumption Keys",
+          "type": "array"
+        },
         "candidate_id": {
           "title": "Candidate Id",
           "type": "string"
+        },
+        "hypotheses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Hypotheses",
+          "type": "array"
         },
         "parent_ids": {
           "items": {
@@ -860,6 +874,18 @@
         },
         "status": {
           "$ref": "#/$defs/CandidateStatus"
+        },
+        "strategy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Strategy"
         },
         "team_id": {
           "title": "Team Id",
