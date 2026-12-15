@@ -110,7 +110,7 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 #log { position:relative; list-style:none; margin:0; padding:0; max-height:280px; overflow:auto; border-top:2px solid var(--ink); }
 #log li { display:flex; gap:12px; padding:5px 2px; border-bottom:1px solid var(--line); font-size:15px; cursor:pointer; }
 #log li:hover { background:#ebebeb; }
-#log .seq { color:var(--grey); width:34px; flex:none; text-align:right; }
+#log .seq { color:var(--grey); width:92px; flex:none; text-align:right; font-variant-numeric:tabular-nums; font-size:13.5px; padding-top:1px; }
 #log li.future { color:#b5b5b5; } #log li.key { font-weight:600; } #log li.now { background:#fff3c4; }
 
 /* shared card styles for board and assumptions */

@@ -246,10 +246,14 @@ function drawTimeline() {
   $("step-label").textContent = `${app.cursor} / ${n}`;
 }
 
+// Event time in the viewer's local time, e.g. 1:52:04 PM. Hover shows the full time and step number.
+const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+function when(e) { const d = new Date(e.timestamp); return Number.isNaN(d.getTime()) ? "" : TIME.format(d); }
+
 function drawLog() {
   const log = $("log");
   if (log.childElementCount !== app.events.length) {
-    log.innerHTML = app.events.map((e, i) => `<li data-i="${i}" class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}"><span class="seq">${esc(e.sequence)}</span><span>${esc(M.describe(e, app.final))}</span></li>`).join("");
+    log.innerHTML = app.events.map((e, i) => `<li data-i="${i}" class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}"><span class="seq" title="${esc(`${e.timestamp} · step ${e.sequence}`)}">${esc(when(e))}</span><span>${esc(M.describe(e, app.final))}</span></li>`).join("");
   }
   [...log.children].forEach((li, i) => { li.classList.toggle("future", i >= app.cursor); li.classList.toggle("now", i === app.cursor - 1); });
   const now = log.children[app.cursor - 1];
