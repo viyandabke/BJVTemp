@@ -75,7 +75,7 @@ def build_runtime(
 ):
     """Compose the live runtime. Returns (store, memory, controller)."""
     from evals.runtime_adapter import EvalsKVEvaluator
-    from engine.runtime.evaluator_adapter import InterimKVEvaluator
+    from engine.runtime.evaluator_adapter import WorkloadEvaluator
     from engine.runtime.orchestrator import Orchestrator, load_proposals
     from engine.runtime.workload import load_workload
 
@@ -91,7 +91,7 @@ def build_runtime(
         evaluator=(
             EvalsKVEvaluator(timeout_seconds=30)
             if workload_spec.name == "kvstore"
-            else InterimKVEvaluator(timeout_seconds=30, workload=workload_spec)
+            else WorkloadEvaluator(timeout_seconds=30, workload=workload_spec)
         ),
         artifacts_root=artifacts / "runs",
         workload_source=workload_spec.root,

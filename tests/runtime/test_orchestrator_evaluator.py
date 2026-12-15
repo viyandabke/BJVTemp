@@ -19,7 +19,7 @@ from engine.models import (
 from engine.ports import Evaluator, Workspace
 from evals.evidence import load_verified_artifact
 from evals.runtime_adapter import EvalsKVEvaluator
-from engine.runtime.evaluator_adapter import InterimKVEvaluator
+from engine.runtime.evaluator_adapter import WorkloadEvaluator
 from engine.runtime.workload import load_workload
 
 
@@ -98,7 +98,7 @@ async def test_slug_evaluator_reproduces_idempotence_counterexample(tmp_path: Pa
     workspace = Workspace(
         id="workspace-slug", candidate_id=candidate.id, path=root, branch="main", base_ref=sha,
     )
-    evaluator = InterimKVEvaluator(workload=spec, timeout_seconds=10)
+    evaluator = WorkloadEvaluator(workload=spec, timeout_seconds=10)
 
     result = await evaluator.evaluate(candidate, workspace)
     discovery = next(d for d in result.discoveries if d.contradicted_assumption.key == "slug.idempotent")
@@ -106,8 +106,8 @@ async def test_slug_evaluator_reproduces_idempotence_counterexample(tmp_path: Pa
     assert await evaluator.verify_constraint(discovery) is True
 
 
-def test_interim_evaluator_implements_port() -> None:
-    assert isinstance(InterimKVEvaluator(), Evaluator)
+def test_workload_evaluator_implements_port() -> None:
+    assert isinstance(WorkloadEvaluator(), Evaluator)
 
 
 @pytest.mark.asyncio
@@ -115,7 +115,7 @@ async def test_probe_uses_last_stdout_json_even_with_stderr(tmp_path: Path) -> N
     candidate, workspace = _seed_workspace(tmp_path)
     candidate = _declaring(candidate, "kv.batch_write.atomic")
 
-    class NoisyProbeEvaluator(InterimKVEvaluator):
+    class NoisyProbeEvaluator(WorkloadEvaluator):
         async def _run_trusted(self, workspace_path, *, unit_tests, predicate_keys):
             unit = subprocess.CompletedProcess(["pytest"], 0, "", "")
             probes = {}
@@ -390,7 +390,7 @@ async def test_failing_trusted_unit_tests_fail_the_candidate_without_discoveries
         ),
     )
 
-    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+    result = await WorkloadEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
 
     assert result.outcome.value == "failed"
     assert result.discoveries == []

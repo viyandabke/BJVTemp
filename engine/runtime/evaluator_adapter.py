@@ -54,7 +54,7 @@ class _RecordedSnapshot:
     commit_sha: str
 
 
-class InterimKVEvaluator:
+class WorkloadEvaluator:
     def __init__(
         self,
         *,
@@ -333,3 +333,9 @@ class InterimKVEvaluator:
             and isinstance(result["actual_total"], int)
             and result["actual_total"] < result["expected_total"]
         )
+
+
+# Backward compatibility for the production kvstore runtime. The generic
+# manifest-driven evaluator has an explicit name so existing evals consumers
+# continue to receive the hardened evaluator they were composed against.
+from evals.runtime_adapter import EvalsKVEvaluator as InterimKVEvaluator

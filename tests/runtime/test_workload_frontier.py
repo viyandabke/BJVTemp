@@ -11,7 +11,7 @@ import pytest
 
 from engine.models import Usage
 from engine.ports import AgentHandle, AgentRunResult, AgentStreamItem, RecalledItem, StartRunRequest, StopResult
-from engine.runtime.evaluator_adapter import InterimKVEvaluator
+from engine.runtime.evaluator_adapter import WorkloadEvaluator
 from engine.runtime.orchestrator import Orchestrator, load_proposals
 from engine.runtime.workspace import GitWorktreeManager
 from tests.runtime.conftest import RecordingEventStore, RecordingMemory
@@ -56,7 +56,7 @@ def _controller(tmp_path: Path, provider: SlugProvider, *, memory=None, proposal
         workspace_manager=GitWorktreeManager(tmp_path / "workspaces", tmp_path / "workspace-artifacts"),
         memory=memory or RecordingMemory(),
         agent_provider=provider,
-        evaluator=InterimKVEvaluator(workload="slug", timeout_seconds=10),
+        evaluator=WorkloadEvaluator(workload="slug", timeout_seconds=10),
         artifacts_root=tmp_path / "artifacts",
         mode=mode,
         max_concurrency=2,
