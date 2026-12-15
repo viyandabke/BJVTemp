@@ -1,11 +1,23 @@
+# Python environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Environment secrets
 .env
 .env.*
 !.env.example
-.venv/
-__pycache__/
-*.pyc
+
+# Cognee generated data
+cognee_system/
+data_storage/
+
+# Frontend
 node_modules/
 .next/
+
+# Local databases and run artifacts
 *.db
 *.sqlite*
 artifacts/
