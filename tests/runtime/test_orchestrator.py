@@ -39,6 +39,16 @@ async def test_verified_contradiction_pauses_direct_agent_and_starts_replan(tmp_
     assert types[0] == "run.started"
     assert types[-1] == "run.completed"
     assert len(memory.sources) == 2
+    projected_status = {
+        event.payload.candidate_id: event.payload.status
+        for event in events
+        if event.type == "candidate.created"
+    }
+    for event in events:
+        if event.type != "candidate.status_changed":
+            continue
+        assert event.payload.old_status == projected_status[event.payload.candidate_id]
+        projected_status[event.payload.candidate_id] = event.payload.new_status
     outcomes = [event.payload.outcome for event in events if event.type == "evaluation.completed"]
     assert "discovery.learned" in types, f"types={types!r} outcomes={outcomes!r}"
     assert len(memory.persisted) == 1

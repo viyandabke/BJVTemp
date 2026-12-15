@@ -295,11 +295,12 @@ class Orchestrator:
             if result.exit_status == "stopped" or candidate.status == CandidateStatus.PAUSED:
                 return
             snapshot = await self.workspace_manager.snapshot(workspace.id)
+            old_status = candidate.status
             candidate = candidate.model_copy(
                 update={"snapshot_id": snapshot.id, "status": CandidateStatus.EVALUATING, "usage": result.usage}
             )
             state.candidates[candidate.id] = candidate
-            await self._emit_status(run_id, candidate.id, CandidateStatus.EXPLORING, CandidateStatus.EVALUATING, "agent completed")
+            await self._emit_status(run_id, candidate.id, old_status, CandidateStatus.EVALUATING, "agent completed")
             evaluation = await self.evaluator.evaluate(candidate, workspace)
             await self._emit(
                 run_id,
