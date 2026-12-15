@@ -48,6 +48,7 @@ from engine.models import (
     ResourceRef,
     RunCompletedPayload,
     RunStatus,
+    Usage,
 )
 from engine.ports import (
     AgentRunRequest,
@@ -116,8 +117,11 @@ SCRIPTED_LABEL = "scripted proposals, live execution"
 PROPOSAL_RESULT = (
     'The object must have exactly one key, "strategies": a list of 2-3 genuinely different strategies, each '
     '{"name": short id, "approach": one or two sentences, "relies_on": [predicate keys from the registry '
-    'that the approach depends on], "hypotheses": [other assumptions, free text]}. Only list a predicate key '
-    "in relies_on if your approach would be incorrect if that predicate were false."
+    'that must already hold in the current code, without changing it, for the approach to be correct], '
+    '"repairs": [predicate keys the approach itself makes true by changing the code], "hypotheses": [other '
+    'assumptions, free text]}. Only list a predicate key in relies_on if your approach would be incorrect if '
+    "that predicate were false in the code as it is now. If your approach changes the code behind a "
+    "predicate, list that key in repairs, not in relies_on."
 )
 
 REPLAN_TASK = (
@@ -151,6 +155,8 @@ class _RunState:
     initial_candidate_ids: list[str] = field(default_factory=list)
     pruned_before_start: set[str] = field(default_factory=set)
     scripted: bool = False
+    proposal_agents: int = 0
+    proposal_usage: list[Usage] = field(default_factory=list)  # proposal agents that reported usage
 
 
 class Orchestrator:
@@ -713,6 +719,11 @@ class Orchestrator:
                         ))
                     else:
                         hypotheses.append(f"unregistered claim (hypothesis only, never prunes): {key}")
+                for key in strategy["repairs"]:
+                    # A repaired predicate is the strategy's own claim, not something it relies on:
+                    # it never prunes or pauses the candidate (run-c01aaddcdae7, single-lock-batch-fix).
+                    label = "" if key in self.predicates else "unregistered key, "
+                    hypotheses.append(f"repairs {key} ({label}claimed by the proposal; never prunes)")
                 candidate = Candidate(
                     id=cid, run_id=run_id, team_id=team, goal_version=1, snapshot_id=f"git:{state.base_sha}",
                     status=CandidateStatus.PROPOSED, assumptions=assumptions,
@@ -756,12 +767,14 @@ class Orchestrator:
         objective = (
             f"{state.request.objective}\n\nYOUR TEAM OBJECTIVE ({team}): {TEAM_OBJECTIVES.get(team, '')}\n\n"
             "Do not edit code. Propose 2-3 genuinely different strategies for this objective. For each, "
-            "declare which of these checkable predicates the strategy relies on (the runtime may check them):\n"
+            "declare which of these checkable predicates the strategy relies on unchanged, and which it repairs "
+            "(the runtime may check them):\n"
             f"{registry or '(no registered predicates)'}\n\n"
             "The main module is below, so you do not need to explore the repository. Write the result file "
             f"as your first or second action.\n\n```python\n# kvstore.py\n{source}\n```"
         )
         agent_id = f"agent-{proposal_id}"
+        state.proposal_agents += 1
         workspace = None
         try:
             workspace = await self.workspace_manager.create(
@@ -776,6 +789,7 @@ class Orchestrator:
             async for _ in self.agent_provider.stream(handle):
                 pass
             result = await self.agent_provider.wait(handle)
+            state.proposal_usage.append(result.usage)
             return result.structured_output, f"proposed by {agent_id} ({FAST_MODEL}, exit {result.exit_status})"
         except Exception as exc:  # a failed proposal degrades to one assumption-free candidate
             return None, f"proposal agent {agent_id} failed: {type(exc).__name__}"
@@ -895,7 +909,24 @@ class Orchestrator:
         source = SCRIPTED_LABEL if state.scripted else "agent proposals, live execution"
         total = len(state.initial_candidate_ids)
         pruned = len(state.pruned_before_start & set(state.initial_candidate_ids))
-        return f"frontier run ({source}): {pruned} of {total} candidates pruned before start; {FRONTIER_POLICY}"
+        return (
+            f"frontier run ({source}): {pruned} of {total} candidates pruned before start; {FRONTIER_POLICY}; "
+            f"{self._proposal_usage_summary(state)}"
+        )
+
+    @staticmethod
+    def _proposal_usage_summary(state: _RunState) -> str:
+        """Proposal agents have no candidate node, so their usage is reported here (not in agent events)."""
+        if state.scripted:
+            return "proposal agents: none (scripted proposals)"
+        used = state.proposal_usage
+        tokens_in = sum(u.input_tokens for u in used)
+        tokens_out = sum(u.output_tokens for u in used)
+        cost = sum(u.monetary_cost_usd for u in used)
+        return (
+            f"proposal agents: {len(used)} of {state.proposal_agents} reported usage, "
+            f"{tokens_in} input / {tokens_out} output tokens, ${cost:.2f} CLI-reported API-price estimate"
+        )
 
     async def _ingest_sources_once(self, request: StartRunRequest) -> None:
         async with self._source_lock:
@@ -1080,11 +1111,15 @@ def parse_strategies(output: object) -> tuple[list[dict], str | None]:
             continue
         relies_on = item.get("relies_on") if isinstance(item.get("relies_on"), list) else []
         hypotheses = item.get("hypotheses") if isinstance(item.get("hypotheses"), list) else []
+        repairs_raw = item.get("repairs") if isinstance(item.get("repairs"), list) else []
+        repairs = list(dict.fromkeys(str(k) for k in repairs_raw if isinstance(k, str)))
         names.add(name)
         strategies.append({
             "name": name,
             "approach": approach,
-            "relies_on": list(dict.fromkeys(str(k) for k in relies_on if isinstance(k, str))),
+            # A key the strategy repairs is not one it relies on unchanged; repair wins (never prune on doubt).
+            "relies_on": [k for k in dict.fromkeys(str(k) for k in relies_on if isinstance(k, str)) if k not in repairs],
+            "repairs": repairs,
             "hypotheses": [str(h)[:300] for h in hypotheses if isinstance(h, str)],
         })
         if len(strategies) == MAX_STRATEGIES:
