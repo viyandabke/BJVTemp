@@ -20,11 +20,11 @@
     }
   ],
   "token_usage": {
-    "input_tokens": 46,
-    "cache_creation_tokens": 24244,
-    "cache_read_tokens": 2729115,
-    "output_tokens": 12945,
-    "api_call_count": 23
+    "input_tokens": 2,
+    "cache_creation_tokens": 1504,
+    "cache_read_tokens": 133088,
+    "output_tokens": 498,
+    "api_call_count": 1
   },
   "redaction": {
     "replacements": 16,
