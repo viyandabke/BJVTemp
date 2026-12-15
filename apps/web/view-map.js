@@ -178,7 +178,7 @@ export function createMapView() {
       mk("line", { x1: 0, y1: 0, x2: 0, y2: 9, stroke: c.fill, "stroke-width": 5 }, p);
     }
     goalEl = mk("polygon", { points: str(goalCur), fill: GOAL_GREEN.fill, "data-kind": "goal", "data-id": "goal" }, svg);
-    for (const name of ["regions", "trails", "links", "nodes", "finds", "lead"]) layer[name] = mk("g", {}, svg);
+    for (const name of ["regions", "trails", "links", "nodes", "finds", "lead"]) layer[name] = mk("g", { class: `layer-${name}` }, svg);
     lead = mk("line", { stroke: "#444", "stroke-width": 2.5, "pointer-events": "none", visibility: "hidden" }, layer.lead);
     container.appendChild(svg);
     // Easing is based on elapsed time, so motion is the same speed at any frame rate.
@@ -293,6 +293,7 @@ export function createMapView() {
       let cur = trails.get(k);
       if (!cur) { cur = { line: mk("line", { stroke: "#555", "stroke-width": 1.6, "pointer-events": "none", "stroke-linecap": "round" }, layer.trails) }; trails.set(k, cur); }
       cur.a = t.a; cur.b = t.b; cur.line.setAttribute("stroke-dasharray", t.dash);
+      cur.line.classList.toggle("found", k.startsWith("found|"));
     }
   }
 
@@ -353,6 +354,8 @@ export function createMapView() {
 
   function setLead(target) { leadTarget = target; }
   // Map-unit positions of each finding's row in the findings panel, so lines start there.
+  // When the findings panel is collapsed, the lines that start at findings fade out.
+  function setFindingLines(visible) { svg?.classList.toggle("hide-find", !visible); }
   function setFindingAnchors(map) { findAnchors = map; for (const [id, a] of map) { const f = finds.get(id); if (f) { f.x = a[0]; f.y = a[1]; } } }
 
   // Live numbers for the "How is this drawn?" panel.
@@ -364,5 +367,5 @@ export function createMapView() {
     };
   }
 
-  return { mount, unmount, update, anchorOf, setLead, geometry, setFindingAnchors, width: W, height: H };
+  return { mount, unmount, update, anchorOf, setLead, geometry, setFindingAnchors, setFindingLines, width: W, height: H };
 }

@@ -319,6 +319,7 @@ function placeFindingAnchors() {
   if (box.hidden || !svg || !app.view.setFindingAnchors) return;
   const s = svg.getBoundingClientRect(), scale = s.width / app.view.width, head = box.querySelector(".fh .gem").getBoundingClientRect();
   const closed = box.classList.contains("closed"), anchors = new Map();
+  app.view.setFindingLines?.(!closed);
   for (const li of box.querySelectorAll("li")) {
     const g = (closed ? head : li.querySelector(".gem").getBoundingClientRect());
     anchors.set(li.dataset.id, [(g.left - s.left) / scale, (g.top + g.height / 2 - s.top) / scale]);

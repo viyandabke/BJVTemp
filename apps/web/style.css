@@ -67,6 +67,8 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 .map .node { transition:opacity .35s; }
 .map .node-name { text-anchor:middle; font-weight:700; paint-order:stroke; stroke-width:3.5px; stroke-linejoin:round; pointer-events:none; }
 .map .node-cap { text-anchor:middle; font-size:11.5px; fill:#333; font-family:Consolas, monospace; pointer-events:none; }
+.map .layer-links, .map .found { transition:opacity .3s var(--ease); }
+.map.hide-find .layer-links, .map.hide-find .found { opacity:0; }
 .map .find { transition:opacity .35s; }
 .map .find-title { font-size:15px; font-weight:600; fill:var(--ink); }
 .map .find-sub { font-size:12.5px; fill:var(--grey); }
