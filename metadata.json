@@ -3,7 +3,7 @@
   "checkpoint_id": "01M9XXTFW5BWEX4F27A6FYSRVK",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 3,
+  "checkpoints_count": 4,
   "files_touched": [
     "engine/runtime/evaluator_adapter.py",
     "scripts/demo_run.py",
@@ -17,14 +17,21 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 46172,
+    "input_tokens": 80323,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 3031124,
-    "output_tokens": 8283,
-    "api_call_count": 35
+    "cache_read_tokens": 3266985,
+    "output_tokens": 10604,
+    "api_call_count": 44
   },
   "redaction": {
     "replacements": 13,
