@@ -1,0 +1,576 @@
+"""Event-driven run controller for the hackathon vertical slice."""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from uuid import uuid4
+
+from engine.models import (
+    ActorKind,
+    ActorRef,
+    AgentOutputPayload,
+    AgentPausedPayload,
+    AgentReplannedPayload,
+    AgentStartedPayload,
+    ApplicabilityDecision,
+    ApplicabilityScope,
+    Assumption,
+    Candidate,
+    CandidateCreatedPayload,
+    CandidateStatus,
+    CandidateStatusChangedPayload,
+    ConstraintVerifiedPayload,
+    DependencyEdge,
+    DependencyKind,
+    DiscoveryLearnedPayload,
+    DiscoveryStatus,
+    DiscoveryStatusChangedPayload,
+    EvaluationCompletedPayload,
+    EvaluationOutcome,
+    ImpactAnalyzedPayload,
+    MemoryPersistedPayload,
+    MemoryRecalledPayload,
+    ResourceKind,
+    ResourceRef,
+    RunCompletedPayload,
+    RunStatus,
+)
+from engine.ports import (
+    AgentRunRequest,
+    EventDraft,
+    MemoryQuery,
+    MemorySource,
+    StartRunRequest,
+    WorkspaceRequest,
+)
+from engine.runtime.context import compile_context
+from engine.scheduler.impact import analyze_impact
+
+
+@dataclass
+class _RunState:
+    request: StartRunRequest
+    repo_root: Path
+    base_sha: str
+    candidates: dict[str, Candidate] = field(default_factory=dict)
+    workspaces: dict[str, object] = field(default_factory=dict)
+    handles: dict[str, object] = field(default_factory=dict)
+    candidate_agents: dict[str, str] = field(default_factory=dict)
+    tasks: set[asyncio.Task] = field(default_factory=set)
+    done: asyncio.Event = field(default_factory=asyncio.Event)
+    completed: bool = False
+    errors: list[str] = field(default_factory=list)
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        *,
+        event_store,
+        workspace_manager,
+        memory,
+        agent_provider,
+        evaluator,
+        artifacts_root: Path,
+        workload_source: Path | None = None,
+        max_concurrency: int = 3,
+    ) -> None:
+        self.event_store = event_store
+        self.workspace_manager = workspace_manager
+        self.memory = memory
+        self.agent_provider = agent_provider
+        self.evaluator = evaluator
+        self.artifacts_root = Path(artifacts_root)
+        self.workload_source = workload_source or Path(__file__).parents[2] / "workloads" / "kvstore"
+        self._semaphore = asyncio.Semaphore(max_concurrency)
+        self._runs: dict[str, _RunState] = {}
+        self._event_counter = 0
+        self._sources_ingested = False
+        self._source_lock = asyncio.Lock()
+        self._discovery_lock = asyncio.Lock()
+        self._verified_predicates: set[tuple[str, str, str]] = set()
+
+    async def start_run(self, request: StartRunRequest) -> str:
+        if request.workload != "kvstore":
+            raise ValueError(f"unsupported workload: {request.workload}")
+        run_id = f"run-{uuid4().hex[:12]}"
+        repo_root, base_sha = await asyncio.to_thread(self._seed_repository, run_id)
+        state = _RunState(request=request, repo_root=repo_root, base_sha=base_sha)
+        self._runs[run_id] = state
+        await self._emit(
+            run_id,
+            "run.started",
+            {"goal_id": f"goal-{run_id}", "goal_version": 1, "team_ids": request.team_ids},
+            actor=ActorRef(kind=ActorKind.SYSTEM, id="orchestrator"),
+        )
+        self._schedule(run_id, self._bootstrap(run_id))
+        return run_id
+
+    async def wait_for_run(self, run_id: str, timeout: float | None = None) -> None:
+        state = self._runs[run_id]
+        await asyncio.wait_for(state.done.wait(), timeout=timeout)
+        if state.errors:
+            raise RuntimeError("; ".join(state.errors))
+
+    async def pause_agent(self, agent_id: str, reason: str) -> bool:
+        for run_id, state in self._runs.items():
+            handle = state.handles.get(agent_id)
+            if handle is None:
+                continue
+            result = await self.agent_provider.request_stop(handle, reason)
+            candidate_id = next((cid for cid, aid in state.candidate_agents.items() if aid == agent_id), "")
+            await self._emit(
+                run_id,
+                "agent.paused",
+                AgentPausedPayload(agent_id=agent_id, candidate_id=candidate_id, reason=reason, safe_boundary=result.graceful),
+                actor=ActorRef(kind=ActorKind.SYSTEM, id="orchestrator"),
+            )
+            return True
+        return False
+
+    async def pause_run(self, run_id: str, reason: str) -> bool:
+        state = self._runs.get(run_id)
+        if state is None:
+            return False
+        for agent_id in list(state.handles):
+            await self.pause_agent(agent_id, reason)
+        return True
+
+    async def _bootstrap(self, run_id: str) -> None:
+        state = self._runs[run_id]
+        await self._ingest_sources_once(state.request)
+        candidates = self._initial_candidates(run_id, state)
+        for candidate in candidates:
+            state.candidates[candidate.id] = candidate
+            await self._emit_candidate_created(run_id, candidate)
+        for candidate in candidates:
+            self._schedule(run_id, self._run_candidate(run_id, candidate.id))
+
+    def _initial_candidates(self, run_id: str, state: _RunState) -> list[Candidate]:
+        suffix = run_id.removeprefix("run-")
+        ids = {team: f"candidate-{team}-{suffix}" for team in state.request.team_ids}
+        base_scope = self._scope(state.request, f"git:{state.base_sha}")
+        result = []
+        for team_id in state.request.team_ids:
+            assumptions = []
+            if team_id in {"team-infra", "team-performance"}:
+                assumptions = [
+                    Assumption(
+                        id=f"assumption-{team_id}-{suffix}",
+                        key="kv.batch_write.atomic",
+                        operator="eq",
+                        expected_value=True,
+                        applicability=base_scope,
+                    )
+                ]
+            edges = []
+            if team_id == "team-security" and "team-infra" in ids:
+                edges = [
+                    DependencyEdge(
+                        id=f"edge-security-infra-{suffix}",
+                        consumer_candidate_id=ids[team_id],
+                        producer=ResourceRef(kind=ResourceKind.CANDIDATE, id=ids["team-infra"]),
+                        kind=DependencyKind.REQUIRES,
+                    )
+                ]
+            result.append(
+                Candidate(
+                    id=ids[team_id],
+                    run_id=run_id,
+                    team_id=team_id,
+                    goal_version=1,
+                    snapshot_id=f"git:{state.base_sha}",
+                    status=CandidateStatus.EXPLORING,
+                    assumptions=assumptions,
+                    dependency_edges=edges,
+                )
+            )
+        return result
+
+    async def _run_candidate(
+        self,
+        run_id: str,
+        candidate_id: str,
+        *,
+        revised_constraints: list[str] | None = None,
+        prior_candidate_id: str | None = None,
+        discovery_ids: list[str] | None = None,
+    ) -> None:
+        async with self._semaphore:
+            state = self._runs[run_id]
+            candidate = state.candidates[candidate_id]
+            query = MemoryQuery(
+                text=f"{state.request.objective} {candidate.team_id}",
+                tenant_id=state.request.tenant_id,
+                project_id=state.request.project_id,
+                component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
+            )
+            recall = await self.memory.recall(query)
+            await self._emit(
+                run_id,
+                "memory.recalled",
+                MemoryRecalledPayload(
+                    query_ref=f"query:{candidate.id}",
+                    discovery_ids=[item.discovery_id for item in recall.items if item.discovery_id],
+                    applicability=ApplicabilityDecision.APPLICABLE if recall.items else ApplicabilityDecision.UNKNOWN,
+                    latency_ms=recall.latency_ms,
+                ),
+                actor=ActorRef(kind=ActorKind.SYSTEM, id="memory"),
+            )
+            workspace = await self.workspace_manager.create(
+                WorkspaceRequest(
+                    candidate_id=candidate.id,
+                    repo_root=state.repo_root,
+                    base_ref=candidate.snapshot_id.removeprefix("git:"),
+                )
+            )
+            state.workspaces[candidate.id] = workspace
+            agent_id = f"agent-{candidate.id}"
+            constraints = revised_constraints or []
+            context = compile_context(
+                objective=state.request.objective,
+                revised_constraints=constraints,
+                memory_bundle=recall.items,
+            )
+            request = AgentRunRequest(
+                agent_id=agent_id,
+                run_id=run_id,
+                team_id=candidate.team_id,
+                candidate_id=candidate.id,
+                objective=context,
+                workspace_path=workspace.path,
+                memory_bundle=recall.items,
+                revised_constraints=constraints,
+                budget=state.request.budget,
+            )
+            handle = await self.agent_provider.start(request)
+            state.handles[agent_id] = handle
+            state.candidate_agents[candidate.id] = agent_id
+            state.candidates[candidate.id] = candidate.model_copy(update={"agent_id": agent_id})
+            await self._emit(
+                run_id,
+                "agent.started",
+                AgentStartedPayload(
+                    agent_id=agent_id,
+                    candidate_id=candidate.id,
+                    provider=self.agent_provider.name,
+                    model=request.model,
+                ),
+                actor=ActorRef(kind=ActorKind.AGENT, id=agent_id),
+            )
+            if prior_candidate_id:
+                await self._emit(
+                    run_id,
+                    "agent.replanned",
+                    AgentReplannedPayload(
+                        agent_id=agent_id,
+                        prior_candidate_id=prior_candidate_id,
+                        new_candidate_id=candidate.id,
+                        triggering_discovery_ids=discovery_ids or [],
+                        revised_constraints=constraints,
+                    ),
+                    actor=ActorRef(kind=ActorKind.AGENT, id=agent_id),
+                )
+            output_index = 0
+            async for item in self.agent_provider.stream(handle):
+                output_index += 1
+                await self._emit(
+                    run_id,
+                    "agent.output",
+                    AgentOutputPayload(
+                        agent_id=agent_id,
+                        candidate_id=candidate.id,
+                        output_ref=f"stream:{agent_id}:{output_index}",
+                        redacted_preview=item.preview[:240],
+                    ),
+                    actor=ActorRef(kind=ActorKind.AGENT, id=agent_id),
+                )
+            result = await self.agent_provider.wait(handle)
+            state.handles.pop(agent_id, None)
+            candidate = state.candidates[candidate.id]
+            if result.exit_status == "stopped" or candidate.status == CandidateStatus.PAUSED:
+                return
+            snapshot = await self.workspace_manager.snapshot(workspace.id)
+            old_status = candidate.status
+            candidate = candidate.model_copy(
+                update={"snapshot_id": snapshot.id, "status": CandidateStatus.EVALUATING, "usage": result.usage}
+            )
+            state.candidates[candidate.id] = candidate
+            await self._emit_status(run_id, candidate.id, old_status, CandidateStatus.EVALUATING, "agent completed")
+            evaluation = await self.evaluator.evaluate(candidate, workspace)
+            await self._emit(
+                run_id,
+                "evaluation.completed",
+                EvaluationCompletedPayload(
+                    result_id=evaluation.id,
+                    candidate_id=candidate.id,
+                    outcome=evaluation.outcome,
+                    metrics=evaluation.metrics,
+                    evidence_ids=[evidence.id for evidence in evaluation.evidence],
+                ),
+                actor=ActorRef(kind=ActorKind.EVALUATOR, id=evaluation.evaluator_id),
+            )
+            for discovery in evaluation.discoveries:
+                await self._process_discovery(run_id, discovery)
+            current = state.candidates[candidate.id]
+            if current.status not in {CandidateStatus.PAUSED, CandidateStatus.UNCERTAIN}:
+                final_status = CandidateStatus.VALIDATED if evaluation.outcome == EvaluationOutcome.PASSED else CandidateStatus.FAILED
+                state.candidates[candidate.id] = current.model_copy(update={"status": final_status})
+                await self._emit_status(run_id, candidate.id, current.status, final_status, "evaluation completed")
+
+    async def _process_discovery(self, run_id: str, discovery) -> None:
+        predicate = discovery.contradicted_assumption
+        if predicate is None:
+            return
+        key = (discovery.applicability.tenant_id, discovery.applicability.project_id, predicate.key)
+        async with self._discovery_lock:
+            if key in self._verified_predicates or not await self.evaluator.verify_constraint(discovery):
+                return
+            await self._emit(
+                run_id,
+                "discovery.learned",
+                DiscoveryLearnedPayload(discovery=discovery),
+                actor=ActorRef(kind=ActorKind.EVALUATOR, id="deterministic-verifier"),
+            )
+            state = self._runs[run_id]
+            receipt = await self.memory.persist_discovery(
+                discovery, state.request.tenant_id, state.request.project_id
+            )
+            if receipt.status == "persisted" and receipt.record_ref:
+                await self._emit(
+                    run_id,
+                    "memory.persisted",
+                    MemoryPersistedPayload(
+                        discovery_id=discovery.id,
+                        memory_record_ref=receipt.record_ref,
+                        source_ids=receipt.source_ids,
+                    ),
+                    actor=ActorRef(kind=ActorKind.SYSTEM, id="memory"),
+                )
+            verified = discovery.model_copy(update={"status": DiscoveryStatus.VERIFIED})
+            await self._emit(
+                run_id,
+                "discovery.status_changed",
+                DiscoveryStatusChangedPayload(
+                    discovery_id=discovery.id,
+                    old_status=DiscoveryStatus.PROPOSED,
+                    new_status=DiscoveryStatus.VERIFIED,
+                    evidence_ids=[evidence.id for evidence in discovery.evidence],
+                ),
+                actor=ActorRef(kind=ActorKind.EVALUATOR, id="deterministic-verifier"),
+            )
+            await self._emit(
+                run_id,
+                "constraint.verified",
+                ConstraintVerifiedPayload(
+                    discovery_id=discovery.id,
+                    evidence_ids=[evidence.id for evidence in discovery.evidence],
+                    verifier_id="deterministic-verifier",
+                ),
+                actor=ActorRef(kind=ActorKind.EVALUATOR, id="deterministic-verifier"),
+            )
+            impact = analyze_impact(list(state.candidates.values()), verified)
+            actions = {candidate_id: "pause_and_replan" for candidate_id in impact.direct_candidate_ids}
+            actions.update({candidate_id: "reassess" for candidate_id in impact.downstream_candidate_ids})
+            await self._emit(
+                run_id,
+                "impact.analyzed",
+                ImpactAnalyzedPayload(
+                    discovery_id=discovery.id,
+                    direct_candidate_ids=impact.direct_candidate_ids,
+                    downstream_candidate_ids=impact.downstream_candidate_ids,
+                    dependency_paths=impact.dependency_paths,
+                    proposed_actions=actions,
+                ),
+                actor=ActorRef(kind=ActorKind.SYSTEM, id="scheduler"),
+            )
+            self._verified_predicates.add(key)
+            for candidate_id in impact.direct_candidate_ids:
+                agent_id = state.candidate_agents.get(candidate_id)
+                handle = state.handles.get(agent_id or "")
+                if handle is not None:
+                    await self._pause_and_replan(run_id, candidate_id, agent_id, handle, verified)
+            for candidate_id in impact.downstream_candidate_ids:
+                candidate = state.candidates[candidate_id]
+                if candidate.status in {CandidateStatus.EXPLORING, CandidateStatus.EVALUATING}:
+                    state.candidates[candidate_id] = candidate.model_copy(update={"status": CandidateStatus.UNCERTAIN})
+                    await self._emit_status(
+                        run_id, candidate_id, candidate.status, CandidateStatus.UNCERTAIN, "downstream reassessment required"
+                    )
+
+    async def _pause_and_replan(self, run_id: str, candidate_id: str, agent_id: str, handle, discovery) -> None:
+        state = self._runs[run_id]
+        candidate = state.candidates[candidate_id]
+        stopped = await self.agent_provider.request_stop(handle, "verified scoped contradiction")
+        await self._emit(
+            run_id,
+            "agent.paused",
+            AgentPausedPayload(
+                agent_id=agent_id,
+                candidate_id=candidate_id,
+                reason="verified scoped contradiction",
+                safe_boundary=stopped.graceful,
+            ),
+            actor=ActorRef(kind=ActorKind.SYSTEM, id="scheduler"),
+        )
+        state.candidates[candidate_id] = candidate.model_copy(update={"status": CandidateStatus.PAUSED})
+        await self._emit_status(run_id, candidate_id, candidate.status, CandidateStatus.PAUSED, "verified scoped contradiction")
+        snapshot = await self.workspace_manager.snapshot(state.workspaces[candidate_id].id)
+        child_id = f"{candidate_id}-replan-{uuid4().hex[:6]}"
+        child = Candidate(
+            id=child_id,
+            run_id=run_id,
+            team_id=candidate.team_id,
+            goal_version=candidate.goal_version,
+            parent_ids=[candidate.id],
+            snapshot_id=snapshot.id,
+            status=CandidateStatus.EXPLORING,
+        )
+        state.candidates[child.id] = child
+        await self._emit_candidate_created(run_id, child)
+        constraints = ["Do not assume kv.batch_write.atomic = true; repair or avoid it."]
+        self._schedule(
+            run_id,
+            self._run_candidate(
+                run_id,
+                child.id,
+                revised_constraints=constraints,
+                prior_candidate_id=candidate.id,
+                discovery_ids=[discovery.id],
+            ),
+        )
+
+    async def _ingest_sources_once(self, request: StartRunRequest) -> None:
+        async with self._source_lock:
+            if self._sources_ingested:
+                return
+            fixtures = Path(__file__).parents[2] / "fixtures"
+            for source_id, filename, kind in (
+                ("architecture-contract", "architecture_contract.md", "architecture_contract"),
+                ("historical-failure", "historical_failure.md", "incident"),
+            ):
+                path = fixtures / filename
+                await self.memory.ingest_source(
+                    MemorySource(
+                        id=source_id,
+                        kind=kind,
+                        title=filename.removesuffix(".md").replace("_", " ").title(),
+                        content=path.read_text(),
+                        tenant_id=request.tenant_id,
+                        project_id=request.project_id,
+                    )
+                )
+            self._sources_ingested = True
+
+    def _scope(self, request: StartRunRequest, snapshot_id: str) -> ApplicabilityScope:
+        return ApplicabilityScope(
+            tenant_id=request.tenant_id,
+            project_id=request.project_id,
+            repository_id=getattr(self.evaluator, "repository_id", "kvstore-seed"),
+            goal_version=1,
+            snapshot_id=snapshot_id,
+            environment_fingerprint=getattr(self.evaluator, "environment_fingerprint", None),
+            evaluator_version="1",
+            component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
+        )
+
+    def _schedule(self, run_id: str, coroutine) -> None:
+        state = self._runs[run_id]
+
+        async def runner() -> None:
+            try:
+                await coroutine
+            except Exception as exc:
+                state.errors.append(f"{type(exc).__name__}: {exc}")
+            finally:
+                state.tasks.discard(asyncio.current_task())
+                await asyncio.sleep(0)
+                if not state.tasks:
+                    await self._complete_run(run_id)
+
+        task = asyncio.create_task(runner(), name=f"orchestrator:{run_id}")
+        state.tasks.add(task)
+
+    async def _complete_run(self, run_id: str) -> None:
+        state = self._runs[run_id]
+        if state.completed:
+            return
+        state.completed = True
+        status = RunStatus.FAILED if state.errors else RunStatus.COMPLETED
+        accepted = next(
+            (candidate.id for candidate in state.candidates.values() if candidate.status == CandidateStatus.VALIDATED),
+            None,
+        )
+        await self._emit(
+            run_id,
+            "run.completed",
+            RunCompletedPayload(
+                status=status,
+                accepted_candidate_id=accepted,
+                summary="vertical slice completed" if not state.errors else "; ".join(state.errors),
+            ),
+            actor=ActorRef(kind=ActorKind.SYSTEM, id="orchestrator"),
+        )
+        state.done.set()
+
+    async def _emit_candidate_created(self, run_id: str, candidate: Candidate) -> None:
+        await self._emit(
+            run_id,
+            "candidate.created",
+            CandidateCreatedPayload(
+                candidate_id=candidate.id,
+                team_id=candidate.team_id,
+                parent_ids=candidate.parent_ids,
+                snapshot_id=candidate.snapshot_id,
+                status=candidate.status,
+            ),
+            actor=ActorRef(kind=ActorKind.SYSTEM, id="scheduler"),
+        )
+
+    async def _emit_status(self, run_id, candidate_id, old_status, new_status, reason) -> None:
+        await self._emit(
+            run_id,
+            "candidate.status_changed",
+            CandidateStatusChangedPayload(
+                candidate_id=candidate_id,
+                old_status=old_status,
+                new_status=new_status,
+                reason=reason,
+            ),
+            actor=ActorRef(kind=ActorKind.SYSTEM, id="scheduler"),
+        )
+
+    async def _emit(self, run_id: str, event_type: str, payload, *, actor: ActorRef) -> None:
+        state = self._runs[run_id]
+        self._event_counter += 1
+        await self.event_store.append(
+            EventDraft(
+                tenant_id=state.request.tenant_id,
+                project_id=state.request.project_id,
+                run_id=run_id,
+                actor=actor,
+                type=event_type,
+                payload=payload,
+                synthetic=False,
+            ),
+            idempotency_key=f"{run_id}:{self._event_counter}:{event_type}",
+        )
+
+    def _seed_repository(self, run_id: str) -> tuple[Path, str]:
+        root = self.artifacts_root / run_id / "seed"
+        shutil.copytree(self.workload_source, root, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        commands = (
+            ["git", "init", "-q", "-b", "main"],
+            ["git", "add", "-A"],
+            ["git", "-c", "user.name=swarm", "-c", "user.email=swarm@local", "commit", "-q", "-m", "seed workload"],
+        )
+        for command in commands:
+            subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
+        sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True
+        ).stdout.strip()
+        return root, sha

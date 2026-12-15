@@ -52,23 +52,36 @@ def build_memory(no_memory: bool, artifacts: Path):
     return CogneeMemory.from_env(outbox_path=artifacts / "memory_outbox.sqlite")
 
 
-def build_controller(store, artifacts: Path, no_memory: bool, max_concurrency: int):
-    try:
-        from engine.runtime.evaluator_adapter import InterimKVEvaluator
-        from engine.runtime.orchestrator import Orchestrator
-    except ImportError as exc:  # orchestrator branch not merged yet
-        raise SystemExit(
-            f"Orchestrator not available yet ({exc}). Merge core-orchestrator into core first."
-        ) from exc
+def build_runtime(artifacts: Path, *, no_memory: bool = False, max_concurrency: int = 3, db: Path | None = None):
+    """Compose the live runtime. Returns (store, memory, controller)."""
+    from engine.runtime.evaluator_adapter import InterimKVEvaluator
+    from engine.runtime.orchestrator import Orchestrator
 
-    return Orchestrator(
-        store=store,
-        workspaces=GitWorktreeManager(artifacts / "workspaces", artifacts),
-        memory=build_memory(no_memory, artifacts),
-        agents=ClaudeCodeProvider(),
-        evaluator=InterimKVEvaluator(),
-        artifacts_root=artifacts,
+    artifacts.mkdir(parents=True, exist_ok=True)
+    store = SQLiteEventStore(db or artifacts / "events.sqlite")
+    memory = build_memory(no_memory, artifacts)
+    controller = Orchestrator(
+        event_store=store,
+        workspace_manager=GitWorktreeManager(artifacts / "workspaces", artifacts / "workspace-artifacts"),
+        memory=memory,
+        agent_provider=ClaudeCodeProvider(),
+        evaluator=InterimKVEvaluator(timeout_seconds=30),
+        artifacts_root=artifacts / "runs",
         max_concurrency=max_concurrency,
+    )
+    return store, memory, controller
+
+
+def build_request(args: argparse.Namespace) -> StartRunRequest:
+    return StartRunRequest(
+        objective=args.objective,
+        team_ids=[t.strip() for t in args.teams.split(",") if t.strip()],
+        project_id=args.project,
+        budget=Budget(
+            turn_limit=args.turn_limit,
+            wall_clock_seconds=args.wall_clock,
+            monetary_limit_usd=args.usd_limit,
+        ),
     )
 
 
@@ -93,23 +106,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    args.artifacts.mkdir(parents=True, exist_ok=True)
-
-    store = SQLiteEventStore(args.db or args.artifacts / "events.sqlite")
-    controller = build_controller(store, args.artifacts, args.no_memory, args.max_concurrency)
+    store, memory, controller = build_runtime(
+        args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db
+    )
     app = create_app(store=store, controller=controller)
 
     if args.start:
-        request = StartRunRequest(
-            objective=args.objective,
-            team_ids=[t.strip() for t in args.teams.split(",") if t.strip()],
-            project_id=args.project,
-            budget=Budget(
-                turn_limit=args.turn_limit,
-                wall_clock_seconds=args.wall_clock,
-                monetary_limit_usd=args.usd_limit,
-            ),
-        )
+        request = build_request(args)
 
         @app.on_event("startup")
         async def _kickoff() -> None:
@@ -118,6 +121,13 @@ def main(argv: list[str] | None = None) -> None:
             log.info("run started: %s", run_id)
             log.info("graph:  %s/runs/%s/graph", base, run_id)
             log.info("events: %s/runs/%s/events", base, run_id)
+
+    @app.on_event("shutdown")
+    async def _close() -> None:
+        close_memory = getattr(memory, "close", None)
+        if close_memory:
+            await close_memory()
+        store.close()
 
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 

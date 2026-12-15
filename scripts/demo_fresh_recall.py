@@ -1,16 +1,16 @@
-"""Fresh-start recall demo: a NEW process starts a NEW run that recalls prior discoveries.
+"""Fresh-start recall demo: a NEW process runs a NEW run that recalls prior discoveries.
 
 Run after a first ``scripts/demo_run.py --start`` run has persisted its verified
-discovery. This waits until Cognee has indexed pending writes (a fresh write is
-only searchable ~15s later), then boots the live server and starts one run.
-The run's ``memory.recalled`` events and the agents' first plans show whether the
-prior discovery changed behavior.
+discovery. It waits until Cognee has indexed pending writes (a fresh write is only
+searchable ~15s later), prints what recall returns before the run, then runs to
+completion headless and prints each agent's first output so you can see whether the
+plan changed. Events go to the same event DB as ``demo_run.py`` (default
+``artifacts/events.sqlite``), so ``GET /runs/{id}/graph`` on a running server shows it.
 
-    .venv/bin/python scripts/demo_fresh_recall.py               # with memory
-    .venv/bin/python scripts/demo_fresh_recall.py --no-memory   # comparison (FakeMemory)
+    .venv/bin/python scripts/demo_fresh_recall.py               # Cognee recall
+    .venv/bin/python scripts/demo_fresh_recall.py --no-memory   # comparison (degraded FakeMemory)
 
-Any extra flags are forwarded to ``demo_run.py``; use a different ``--port`` if the
-first server is still up.
+Accepts the same flags as ``demo_run.py`` (``--teams``, ``--turn-limit``, ...) plus ``--timeout``.
 """
 
 from __future__ import annotations
@@ -23,26 +23,66 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from engine.models import ResourceKind, ResourceRef  # noqa: E402
+from engine.ports import MemoryQuery  # noqa: E402
 from scripts import demo_run  # noqa: E402
 
-
-async def _wait_indexed(artifacts: Path) -> None:
-    from engine.memory.cognee_memory import CogneeMemory
-
-    memory = CogneeMemory.from_env(outbox_path=artifacts / "memory_outbox.sqlite")
-    print("waiting for Cognee to index pending writes...", flush=True)
-    print("index status:", await memory.wait_indexed(timeout_s=120), flush=True)
+FRESH_OBJECTIVE = "Plan first, then make the KV store safe without relying on atomic batch_write"
 
 
-def main(argv: list[str] | None = None) -> None:
+async def run(args, timeout: float) -> int:
+    store, memory, controller = demo_run.build_runtime(
+        args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db
+    )
+    try:
+        if args.no_memory:
+            print("mode=NO MEMORY (explicit degraded FakeMemory comparison)")
+        else:
+            print("mode=COGNEE FRESH RECALL; waiting for pending writes to index...", flush=True)
+            print("index status:", await memory.wait_indexed(timeout_s=120), flush=True)
+        recall = await memory.recall(
+            MemoryQuery(
+                text="atomic batch_write lost update concurrency",
+                tenant_id="local-tenant",
+                project_id=args.project,
+                component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
+            )
+        )
+        print(f"pre-run recalled_items={len(recall.items)} degraded={recall.degraded}")
+        for item in recall.items:
+            print(f"  recalled discovery={item.discovery_id or 'none'} score={item.score} (lower = closer)")
+
+        run_id = await controller.start_run(demo_run.build_request(args))
+        print(f"run_id={run_id} started; waiting up to {timeout:.0f}s", flush=True)
+        await controller.wait_for_run(run_id, timeout=timeout)
+        events = await store.list(run_id)
+        seen: set[str] = set()
+        for event in events:
+            if event.type == "memory.recalled":
+                print(f"memory.recalled discoveries={event.payload.discovery_ids}")
+            if event.type == "agent.output" and event.payload.agent_id not in seen:
+                seen.add(event.payload.agent_id)
+                print(f"first_output agent={event.payload.agent_id} preview={event.payload.redacted_preview}")
+        print(f"run_id={run_id} events={len(events)} synthetic=false")
+    finally:
+        close_memory = getattr(memory, "close", None)
+        if close_memory:
+            await close_memory()
+        store.close()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    args = demo_run.parse_args(argv)
-    if not args.no_memory:
-        asyncio.run(_wait_indexed(args.artifacts))
-    if "--start" not in argv:
-        argv.append("--start")
-    demo_run.main(argv)
+    timeout = 300.0
+    if "--timeout" in argv:
+        i = argv.index("--timeout")
+        timeout = float(argv[i + 1])
+        del argv[i : i + 2]
+    if "--objective" not in argv:
+        argv += ["--objective", FRESH_OBJECTIVE]
+    return asyncio.run(run(demo_run.parse_args(argv), timeout))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
