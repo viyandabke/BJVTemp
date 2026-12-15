@@ -1,0 +1,100 @@
+ok continue on
+
+---
+
+question: how come kv.increment.atomic branches into the blue part
+
+---
+
+yeah can you push it
+
+---
+
+make sure the different polygons dont mix
+
+---
+
+what do the goal nodes represent
+
+---
+
+and how does the frontend determine each polygon size, shape, node placement?
+
+---
+
+delete the dark green nodes they look bad and serve no purpose
+
+---
+
+also make the little line from the little box follow cursor instead of it being "if mouse in zone" then display, make the menu follow the cursor
+
+---
+
+can you make the hover cards semi transparent but still readable, also reduce some borders widths  and make them more visually appealing
+
+---
+
+make the line follow the mouse as well
+
+---
+
+add some more transparency on the goal shape and make it have some backend logic to it
+
+---
+
+add some more user transparency on the goal shape (like explain how the shape is determined and how nodes are placed)  and make the polygon goal generation have some backend logic to it
+wh
+
+---
+
+yes commit and push please
+
+---
+
+reduce border weight for completed stuff like P2 and I2
+
+---
+
+shift it to a more rounded containers
+
+---
+
+instead of numbering the what happened can you put timestamps
+
+---
+
+ok push to branch
+
+---
+
+can you make the findings on the top right instead of bottom left and make it resolvable while also openable
+
+---
+
+when you collapse findings make the lines also dissapear
+
+---
+
+ok push to branch
+
+---
+
+can you make sure that it will work on a live run
+
+---
+
+make the goal map fixed on top
+
+---
+
+make the top header section  fixed on top
+
+---
+
+<task-notification>
+<task-id>bqm0gpk2a</task-id>
+<tool-use-id>toolu_01Kbdoh6sxoxEYR7SAUcV5Pr</tool-use-id>
+<output-file>/tmp/claude-1000/-mnt-c-Users-bryan-Documents-GitHub-BJVTemp/d6766011-e010-40e7-9a46-80df53f4f980/tasks/bqm0gpk2a.output</output-file>
+<status>failed</status>
+<summary>Background command "Run the live-path test server on port 8002 for up to five minutes" failed with exit code 144</summary>
+</task-notification>
