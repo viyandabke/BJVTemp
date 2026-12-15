@@ -1,0 +1,47 @@
+my claude just wrote some stuff about snyk, can you look into and patch all of them
+
+---
+
+this is what my claude said take it with a grain of salt
+Task: finish the Snyk work for BJVTemp. Run date first and take every timestamp from date. Hard stop at 14:50 PST.
+
+Where to work: create a worktree from branch core at commit b88fa56 (local only; it's in /Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core and not on origin). Use a new branch core-snyk. Use Python at /Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core/.venv/bin/python. Don't push.
+
+Already done (don't redo): the Snyk CLI is installed and logged in (org jay-thpr), and pip is in .venv. snyk test --file=requirements.txt --package-manager=pip --command=<that python> ran at 13:49 and found 120 unique issues. All of them come through cognee 1.6.2 (pillow, litellm, pypdf, filelock, orjson, cryptography and others). The summary is in docs/security/SNYK.md. Read it first.
+
+You own only: docs/security/**. Touch requirements.txt only for step 2.
+
+Steps:
+1. Once Jay has enabled Snyk Code for the org, run snyk code test in your worktree. Add a sanitized summary to docs/security/SNYK.md: counts by severity, each high finding with its file:line and rule, and whether it's in our code or a fixture. No local absolute paths and no tokens. If Snyk Code still isn't enabled, write that down and stop this step.
+2. Optional, and only if it stays green: try remediating the dependency issues by adding minimum versions to requirements.txt for transitive packages (for example pillow>=13, pypdf>=7.2, filelock>=4.2.12, cryptography>=50). Install them into a scratch copy of the venv, not the shared .venv. Run pytest -q (expect 268 passed, 5 skipped) and snyk test again. Keep a change only if the tests pass and import cognee works. Don't call Cognee Cloud and don't run any agents or demo scripts. Record before and after counts in SNYK.md.
+3. Fix any real Snyk Code findings in our code only if they're small and covered by tests. Otherwise document them.
+
+When you're done: commit with Decision: and Verified: lines in the body. Report the branch, the commit, the final counts, and whether requirements.txt changed.
+
+---
+
+just did this Codex can't run Snyk Code until you turn it on: Snyk web app → org jay-thpr → Settings → Snyk Code → Enable. Do that now if you haven't. While Codex works, I'll do two safe things that won't touch its files: check that the demo replay works, and make sure the README tells judges how to run the project.
+
+  Ran 4 shell commands
+
+Port 8765 already belongs to someone else's server, a fixture-mode server that's been up for 1h45m. I'll leave it alone and use a different port:
+
+  Ran 1 shell command
+
+∷ Interrupted · What should Claude do instead?
+
+❯ can you give me the link to do snyk stuff rq
+
+Here's the page to turn on Snyk Code (I'm going from memory of Snyk's URL layout, so the fallback is below if it 404s):
+
+https://app.snyk.io/org/jay-thpr/manage/snyk-code
+
+Switch "Enable Snyk Code" on and save. If that link doesn't work, go to https://app.snyk.io, pick org jay-thpr, then Settings → Snyk Code.
+
+Then tell Codex to run snyk code test.
+
+Separately, replay of the demo runs is confirmed working. I served the frontier event DB on port 8791 (8765 is someone else's server):
+- run-c01aaddcdae7: 6 candidates, which are pruned or validated, plus 1 discovery.
+- run-cc411e19421f: 6 candidates, all validated.
+
+Live updates also stream from the saved events. That server is still running on 8791, so tell me if you want it shut down or kept up for recording.

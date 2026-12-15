@@ -1,0 +1,45 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XVMVG1C6TZKE6CMTVAX1FR",
+  "session_id": "01a27baf-8c32-7b93-b697-7a67a30ef01a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T22:02:26.008032Z",
+  "branch": "core-snyk",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/security/SNYK.md",
+    "requirements.txt"
+  ],
+  "agent": "Codex",
+  "model": "gpt-5.6-sol",
+  "turn_id": "985cb2576d2a",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 102579,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3819688,
+    "output_tokens": 12934,
+    "api_call_count": 55
+  },
+  "session_token_usage": {
+    "input_tokens": 102579,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3819688,
+    "output_tokens": 12934,
+    "api_call_count": 55
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
