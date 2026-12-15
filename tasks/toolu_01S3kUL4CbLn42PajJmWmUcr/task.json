@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01S3kUL4CbLn42PajJmWmUcr",
+  "agent_id": "a04df6f740ab2dc66",
+  "subagent_type": "general-purpose",
+  "task_description": "Core memory: Cognee Cloud adapter",
+  "token_usage": {
+    "input_tokens": 46,
+    "cache_creation_tokens": 73587,
+    "cache_read_tokens": 1376419,
+    "output_tokens": 27577,
+    "api_call_count": 22
+  },
+  "started_at": "2026-12-15T12:04:02.792586-08:00",
+  "completed_at": "2026-12-15T12:08:50.138832-08:00"
+}
