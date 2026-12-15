@@ -42,6 +42,7 @@ def run_atomicity_probe(
 
     store = KVStore({"counter": 0})
     barrier = threading.Barrier(thread_count)
+    worker_errors: list[BaseException] = []
 
     def synchronized_yield(_: float) -> None:
         # Line the threads up at the yield point. If a candidate holds its lock
@@ -53,11 +54,14 @@ def run_atomicity_probe(
             pass
 
     def worker() -> None:
-        for _ in range(iterations):
-            if predicate == "kv.batch_write.atomic":
-                store.batch_write({"counter": 1})
-            else:
-                store.increment("counter", 1)
+        try:
+            for _ in range(iterations):
+                if predicate == "kv.batch_write.atomic":
+                    store.batch_write({"counter": 1})
+                else:
+                    store.increment("counter", 1)
+        except BaseException as exc:
+            worker_errors.append(exc)
 
     # Synchronize at the yield point if the candidate still has one; a candidate
     # that dropped ``time`` entirely has no yield to line threads up on.
@@ -76,6 +80,8 @@ def run_atomicity_probe(
 
     if any(thread.is_alive() for thread in threads):
         raise RuntimeError("atomicity probe did not finish")
+    if worker_errors:
+        raise RuntimeError("atomicity probe worker failed") from worker_errors[0]
 
     return ProbeResult(
         predicate=predicate,
@@ -101,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         thread_count=args.threads,
         iterations=args.iterations,
     )
-    print(json.dumps({**asdict(result), "atomic": result.atomic}, sort_keys=True))
+    print(json.dumps({**asdict(result), "atomic": result.atomic, "holds": result.atomic}, sort_keys=True))
     return 0 if result.atomic else 1
 
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,7 +19,8 @@ from engine.models import (
 from engine.ports import Evaluator, Workspace
 from evals.evidence import load_verified_artifact
 from evals.runtime_adapter import EvalsKVEvaluator
-from engine.runtime.evaluator_adapter import InterimKVEvaluator  # noqa: F401  alias kept for tests added on other branches
+from engine.runtime.evaluator_adapter import InterimKVEvaluator
+from engine.runtime.workload import load_workload
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -76,6 +79,62 @@ def _declaring(candidate: Candidate, predicate: str) -> Candidate:
 
 def test_evals_evaluator_implements_port() -> None:
     assert isinstance(EvalsKVEvaluator(), Evaluator)
+
+
+@pytest.mark.asyncio
+async def test_slug_evaluator_reproduces_idempotence_counterexample(tmp_path: Path) -> None:
+    spec = load_workload("slug")
+    root = tmp_path / "slug-candidate"
+    spec.seed(root)
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "seed")
+    sha = _git(root, "rev-parse", "HEAD")
+    candidate = Candidate(
+        id="candidate-slug", run_id="run-slug", team_id="team-api", goal_version=1,
+        snapshot_id=f"git:{sha}", status=CandidateStatus.EVALUATING, agent_id="agent-slug",
+    )
+    candidate = _declaring(candidate, "slug.idempotent")
+    workspace = Workspace(
+        id="workspace-slug", candidate_id=candidate.id, path=root, branch="main", base_ref=sha,
+    )
+    evaluator = InterimKVEvaluator(workload=spec, timeout_seconds=10)
+
+    result = await evaluator.evaluate(candidate, workspace)
+    discovery = next(d for d in result.discoveries if d.contradicted_assumption.key == "slug.idempotent")
+
+    assert await evaluator.verify_constraint(discovery) is True
+
+
+def test_interim_evaluator_implements_port() -> None:
+    assert isinstance(InterimKVEvaluator(), Evaluator)
+
+
+@pytest.mark.asyncio
+async def test_probe_uses_last_stdout_json_even_with_stderr(tmp_path: Path) -> None:
+    candidate, workspace = _seed_workspace(tmp_path)
+    candidate = _declaring(candidate, "kv.batch_write.atomic")
+
+    class NoisyProbeEvaluator(InterimKVEvaluator):
+        async def _run_trusted(self, workspace_path, *, unit_tests, predicate_keys):
+            unit = subprocess.CompletedProcess(["pytest"], 0, "", "")
+            probes = {}
+            for key in predicate_keys:
+                holds = key != "kv.batch_write.atomic"
+                payload = {
+                    "predicate": key, "holds": holds, "atomic": holds,
+                    "thread_count": 4, "iterations": 8, "expected_total": 32,
+                    "actual_total": 32 if holds else 8,
+                }
+                probes[key] = subprocess.CompletedProcess(
+                    ["probe"], 0 if holds else 1, json.dumps(payload) + "\n", "diagnostic warning\n"
+                )
+            return unit, probes
+
+    result = await NoisyProbeEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+
+    assert [d.contradicted_assumption.key for d in result.discoveries] == ["kv.batch_write.atomic"]
+    assert result.evaluator_id == "interim-kv-atomicity"
 
 
 @pytest.mark.asyncio

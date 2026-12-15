@@ -1,0 +1,10 @@
+{
+  "team-api": [
+    {"name": "api-normalization", "approach": "Normalize input at the public boundary and preserve stable output.", "relies_on": ["slug.idempotent"], "repairs": [], "hypotheses": []},
+    {"name": "api-validation", "approach": "Validate inputs and use the existing ASCII output contract.", "relies_on": ["slug.ascii_only"], "repairs": [], "hypotheses": []}
+  ],
+  "team-quality": [
+    {"name": "property-coverage", "approach": "Expand representative property coverage around the current implementation.", "relies_on": ["slug.idempotent"], "repairs": [], "hypotheses": []},
+    {"name": "encoding-boundary", "approach": "Exercise encoding boundaries while retaining ASCII output.", "relies_on": ["slug.ascii_only"], "repairs": [], "hypotheses": []}
+  ]
+}
