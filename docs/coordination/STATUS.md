@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-15 12:15 PST (core lead)
 
+## Frontier mode, live (13:40 PST, core lead)
+
+On `main` at `5a32188`, behind `--mode frontier`. The default is still `reactive` (`demo-safe` behavior).
+
+- **`run-c01aaddcdae7`** (live proposals, live execution, Cognee on, `synthetic=false`): two haiku proposal agents
+  declared 6 strategies. 3 relied on `kv.batch_write.atomic` (infra `single-lock-transfer`, infra `batch-write-transfer`,
+  performance `single-lock-batch-fix`) and 3 on `kv.increment.atomic`. The pre-flight check recalled the earlier
+  batch_write discovery from Cognee, re-verified it on this run's base snapshot (`deterministic-verifier:preflight`), and
+  `frontier.pruned` removed the 3 batch_write candidates **before any agent started**. The 3 increment candidates ran
+  2 at a time and all validated. Summary: "3 of 6 candidates pruned before start".
+- **Caveat on precision (honest):** `single-lock-batch-fix` proposed *repairing* batch_write and declared it relies on
+  `kv.batch_write.atomic`. Pruning it is consistent with what it declared, but a strategy that repairs a predicate arguably
+  shouldn't be pruned for it. That's a prompt and declaration-semantics issue, not a verifier error. Report it; don't hide it.
+- **`run-7d5aa09d66db`** (earlier smoke): both proposal agents ran out of turns (3) and the run fell back to assumption-free
+  candidates, as its events say. Fixed in `5a32188` (source inlined, 6 turns).
+- The worked example (scripted proposals, I1/I2/P1/P2/S1) is covered by `tests/runtime/test_frontier.py` with fake agents
+  and the real evaluator. It hasn't been run live yet.
+- The coding agents run on Jay's claude.ai login via the Claude Code CLI. `cost_usd` values are API-price estimates reported
+  by the CLI, not charges.
+
 ## Now (12:40 PST, core lead)
 
 Live vertical slice WORKS on `core` (orchestrator merged, `f271dc9`; fixes `230c9e0`, `8b2ce57`, `45391c8`).
