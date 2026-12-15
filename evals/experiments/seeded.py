@@ -9,7 +9,14 @@ What is real here:
   * the ground-truth oracle re-runs the predicate check on every candidate's
     snapshot, independently of the runtime's decisions.
 
-What is synthetic (and labeled so in every export):
+Policy (``ExperimentConfig.policy``, see ``policy.py``): the default
+``ScriptedPolicy`` is synthetic as described below; ``LiveAgentPolicy`` makes a
+real Claude Code agent choose among eligible options from the facts its
+configuration delivered, with provider-reported tokens and cost
+(``label = "live_policy"``). With a live policy only system pruning (E) is
+enforced; heeding delivered facts in C/D is the agent's own decision.
+
+What is synthetic with the default scripted policy (labeled in every export):
   * the agent *policy* is scripted: each worker walks a disclosed strategy list.
     Savings are therefore partly by construction; this validates the mechanism
     and the measurement pipeline, not LLM-agent behavior.
@@ -44,6 +51,7 @@ from engine.models import (
 )
 from engine.scheduler.impact import analyze_impact
 
+from .policy import PolicyContext, ScriptedPolicy, usage_total
 from ..api import EVALUATOR_VERSION, evaluate, verify_constraint_report
 from ..workload import environment_fingerprint, load_environment, resolve_snapshot, run_checks, workload_snapshot_id
 
@@ -118,6 +126,7 @@ class ExperimentConfig:
     trial: int = 0
     memory: Any | None = None  # engine MemoryPort; FakeMemory (degraded) when None for C/D/E
     inject_erroneous_discovery: bool = True
+    policy: Any | None = None  # AgentPolicy; ScriptedPolicy when None
 
 
 @dataclass
@@ -134,6 +143,7 @@ class WorkerState:
     context_chars: int = 0
     context_items: int = 0
     paused_reason: str | None = None
+    facts: dict[str, str] = field(default_factory=dict)  # discovery id -> delivered text
 
 
 def _scope(snapshot_id: str) -> ApplicabilityScope:
@@ -259,6 +269,10 @@ class Runner:
         self.acted: dict[tuple[str, str], int] = {}  # (worker, discovery) -> tick acted
         self.counters = {"evaluation_calls": 0, "verification_calls": 0, "memory_writes": 0, "memory_recalls": 0,
                          "memory_recall_latency_ms": 0.0, "false_discoveries_rejected": 0, "knowledge_reuse": 0}
+        self.policy = config.policy or ScriptedPolicy()
+        self.live = self.policy.label != ScriptedPolicy.label
+        self.policy_usage: list[Any] = []
+        self.policy_fallbacks = 0
         self.started = time.perf_counter()
 
     # -- helpers -------------------------------------------------------------
@@ -271,7 +285,9 @@ class Runner:
     def _eligible(self, state: WorkerState, strategy: Strategy) -> bool:
         if strategy.candidate_id in state.excluded:
             return False
-        if any(key in state.contradicted_keys for key in strategy.assumes):
+        # Scripted workers heed every delivered contradiction by construction. A live agent
+        # receives the same facts as text and decides itself; only system pruning (E) is enforced.
+        if not self.live and any(key in state.contradicted_keys for key in strategy.assumes):
             return False
         if strategy.reuse_only and not set(strategy.requires) <= state.known_validated:
             return False
@@ -299,6 +315,10 @@ class Runner:
     def _receive(self, state: WorkerState, discovery: Discovery) -> None:
         key = (state.worker.id, discovery.id)
         self.received.setdefault(key, self.tick)
+        if discovery.id not in state.facts:
+            from engine.memory.records import discovery_to_document
+
+            state.facts[discovery.id] = discovery_to_document(discovery, TENANT, PROJECT)
         if discovery.kind is DiscoveryKind.NEGATIVE and discovery.contradicted_assumption:
             state.contradicted_keys.add(discovery.contradicted_assumption.key)
         if discovery.kind is DiscoveryKind.POSITIVE:
@@ -312,7 +332,7 @@ class Runner:
         for self.tick in range(self.config.max_ticks):
             if self.cfg is Configuration.RETRIEVAL_ONLY:
                 await self._recall_before_planning()
-            self._choose()
+            await self._choose()
             if all(s.accepted or (s.current is None and not self._has_choice(s)) for s in self.states.values()):
                 break
             finished = self._advance()
@@ -344,7 +364,7 @@ class Runner:
     def _worker_budget(self, state: WorkerState) -> int:
         return self.budget if self.cfg is Configuration.SINGLE_AGENT else self.config.evaluations_per_worker
 
-    def _choose(self) -> None:
+    async def _choose(self) -> None:
         solo = self.cfg is Configuration.SINGLE_AGENT
         for state in self.states.values():
             if solo and any(s.current is not None for s in self.states.values()):
@@ -357,7 +377,17 @@ class Runner:
                 continue
             if solo and self._evaluations_used() >= self.budget:
                 return
-            choice = next((s for s in state.remaining if self._eligible(state, s)), None)
+            eligible = [s for s in state.remaining if self._eligible(state, s)]
+            if not eligible:
+                continue
+            decision = await self.policy.choose(PolicyContext(
+                worker_id=state.worker.id, team=state.worker.team,
+                options=tuple(s.candidate_id for s in eligible),
+                known_facts=tuple(state.facts.values()), run_id=self.run_id))
+            if decision.usage.input_tokens or decision.usage.output_tokens or decision.usage.monetary_cost_usd:
+                self.policy_usage.append(decision.usage)
+            self.policy_fallbacks += int(decision.fallback)
+            choice = next((s for s in eligible if s.candidate_id == decision.candidate_id), None)
             if choice is None:
                 continue
             skipped = [s.candidate_id for s in state.remaining[: state.remaining.index(choice)]]
@@ -566,16 +596,18 @@ class Runner:
             "benchmark_version": BENCHMARK_VERSION,
             "task_id": TASK_ID,
             "configuration": self.cfg.value,
-            "model": "scripted-policy",
-            "label": "synthetic_policy",
-            "measured_llm_result": False,
+            "model": getattr(self.policy, "model", "scripted-policy"),
+            "label": self.policy.label,
+            "measured_llm_result": self.live,
             "seed_or_trial": self.config.trial,
             "token_budget": None,
             "evaluation_budget": self.budget,
-            "token_accounting": "not_measured_scripted_policy",
-            "input_tokens": None,
-            "output_tokens": None,
-            "total_cost": None,
+            "token_accounting": "provider_reported" if self.live else "not_measured_scripted_policy",
+            "input_tokens": usage_total(self.policy_usage)["input_tokens"] if self.live else None,
+            "output_tokens": usage_total(self.policy_usage)["output_tokens"] if self.live else None,
+            "total_cost": usage_total(self.policy_usage)["monetary_cost_usd"] if self.live else None,
+            "policy_calls": len(self.policy_usage),
+            "policy_fallbacks": self.policy_fallbacks,
             "elapsed_seconds": round(time.perf_counter() - self.started, 3),
             "ticks": self.tick + 1,
             "outcome": "accepted" if all_accepted else "not_accepted",

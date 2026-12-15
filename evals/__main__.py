@@ -26,6 +26,7 @@ LEVELS = {
     11: ("l11", "Fresh-process recall changes the first action (live Cognee opt-in)"),
     12: ("l12", "External benchmark adapters (AsynCodeBench)"),
     13: ("l13", "Live orchestrator evaluator (evals rules on runtime candidates)"),
+    14: ("l14", "Agent policies: scripted vs live (fake provider), token accounting"),
 }
 
 
@@ -80,7 +81,22 @@ async def cmd_experiment(args: argparse.Namespace) -> int:
     from .experiments.seeded import Configuration
 
     configs = [Configuration(c) for c in args.config] if args.config else None
-    rows, ref = await run_experiment(configs, trials=args.trials)
+    kwargs = {}
+    if args.policy == "live":
+        # D-016: paid multi-run comparisons need Jay's explicit OK immediately before running.
+        if not args.approved_by:
+            print("refusing --policy live without --approved-by NAME (D-016: paid runs need explicit OK)")
+            return 2
+        from .experiments.policy import LiveAgentPolicy
+
+        kwargs["policy"] = LiveAgentPolicy(model=args.model)
+    rows, ref = await run_experiment(configs, trials=args.trials, **kwargs)
+    for row in rows:
+        row["approved_by"] = args.approved_by
+    if args.policy == "live":
+        from .benchmark import write_export
+
+        ref, _ = write_export(rows)
     print(summarize(rows))
     print(f"\nexport: {ref}")
     return 0
@@ -122,6 +138,9 @@ def main() -> int:
     exp = sub.add_parser("experiment", help="seeded A-E experiment with oracle metrics and JSONL export")
     exp.add_argument("--config", action="append", choices=[c.value for c in Configuration])
     exp.add_argument("--trials", type=int, default=1)
+    exp.add_argument("--policy", choices=["scripted", "live"], default="scripted")
+    exp.add_argument("--model", default="claude-haiku-5-5", help="model for --policy live")
+    exp.add_argument("--approved-by", default=None, help="who approved a paid live run (required for live)")
     sub.add_parser("cases", help="alternate cases (version mismatch, unrelated, erroneous, supersession)")
     fresh = sub.add_parser("fresh-recall", help="two-process Cognee recall experiment")
     fresh.add_argument("phase", choices=["learn", "fresh"])
