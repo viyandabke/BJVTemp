@@ -83,7 +83,10 @@ class InterimKVEvaluator:
             project_id=self.project_id,
             repository_id=self.repository_id,
             goal_version=candidate.goal_version,
-            snapshot_id=candidate.snapshot_id,
+            # The probe observes the candidate snapshot, while applicability
+            # begins at the common branch base so sibling candidates that
+            # still contain the same seeded component can be checked.
+            snapshot_id=f"git:{workspace.base_ref.removeprefix('git:')}",
             environment_fingerprint=self.environment_fingerprint,
             evaluator_version=EVALUATOR_VERSION,
             component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
