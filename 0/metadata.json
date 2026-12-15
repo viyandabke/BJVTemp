@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XSPHNGEC1N883T7EPP0GE4",
+  "session_id": "d6766011-e010-40e7-9a46-80df53f4f980",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T21:28:39.046196908Z",
+  "branch": "frontend/mockups",
+  "checkpoints_count": 1,
+  "save_step_count": 2,
+  "files_touched": [
+    "apps/web/README.md",
+    "apps/web/app.js",
+    "apps/web/index.html",
+    "apps/web/model.js",
+    "apps/web/serve.sh",
+    "apps/web/style.css"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "fb42a60f8659",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 56,
+    "cache_creation_tokens": 85534,
+    "cache_read_tokens": 6677536,
+    "output_tokens": 47448,
+    "api_call_count": 28
+  },
+  "redaction": {
+    "replacements": 12963,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 12963,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
