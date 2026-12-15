@@ -90,3 +90,37 @@ tenant/project. Live load → process exit → fresh recall verified 12:09 PST.
 The evals owner had not started the workload, so the orchestrator workstream builds a minimal KV
 store with a disclosed, planted non-atomic `batch_write` and an interim `Evaluator` adapter. Evals may
 replace both by implementing the `Evaluator` port; the runtime stays workload-agnostic.
+
+## D-013 — Keep the interim kvstore workload for the runtime demo
+
+**Status:** accepted (Jay, 12:55)
+
+The runtime keeps `workloads/kvstore` and `InterimKVEvaluator` (trusted harness copy, seed without
+answer key). The evals owner's `concurrent_kv` ladder (L0–L8) stays standalone evidence for the
+verifier design. Switching workloads would rework agent tasks for little demo gain this late.
+
+## D-014 — Agent-declared assumptions against a predicate registry
+
+**Status:** accepted (Jay, 12:55)
+
+Agents choose strategies and declare which registered predicates (neutral descriptions, no truth
+values) each strategy relies on. Only registered predicates with executable checks can hard-prune;
+anything else is a recorded hypothesis that may only affect priority. Replaces the hardcoded
+`TEAM_PROFILES` assumptions.
+
+## D-015 — Lightweight frontier: propose → queue → execute
+
+**Status:** accepted (Jay, 12:55)
+
+Proposals become QUEUED candidates; a bounded scheduler leases them; verified constraints prune
+queued candidates before they start (`frontier.pruned`) and pause/replan running ones. Simplified
+priority, disclosed as not MAP-Elites. Shipped behind `mode="frontier"` until a live smoke run passes;
+`demo-safe` tag preserves the reactive demo.
+
+## D-016 — Benchmark runs are gated
+
+**Status:** accepted (Jay, 12:55)
+
+No paid benchmark or multi-run comparison without Jay's explicit OK immediately before running.
+Single smoke runs to validate a change are allowed. The evals owner builds the live `AgentPolicy`
+adapter and the Cognee on/off hook.

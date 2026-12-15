@@ -3,6 +3,12 @@
 You are the new **core lead** for Jay. You coordinate; you do not build the orchestrator yourself.
 Submission deadline: **3:30 PM PST** (presentations 4:15). Check `date` first.
 
+> **UPDATE 12:58 PST — read `docs/coordination/NEXT_PHASE.md` first.** The vertical slice and fresh
+> recall are live and on `main` (`a511b2d`, tag `demo-safe`); Chat B (Codex orchestrator) is finished
+> and merged, so the "check in on Chat B" section below is history. Agreed direction:
+> `docs/DIRECTION.md`. Decisions D-013…D-016. Environment, rules and the secret scan below still apply.
+> This phase there is no separate orchestrator chat: the lead builds the NEXT_PHASE work directly.
+
 ## Where things are
 - Lead worktree: `/Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core` (branch `core`, pushed to origin).
   Python 3.12 env: `.venv/bin/python` in that worktree (shared by all core worktrees). `.env` there is a symlink

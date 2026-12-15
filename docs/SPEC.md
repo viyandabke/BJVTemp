@@ -26,3 +26,6 @@ Three teams work on a small concurrent KV store with a disclosed seeded trap. On
 
 ## Suggested stack and references
 Python asyncio/FastAPI core; TypeScript/React/React Flow frontend; SSE; SQLite or Postgres for operational persistence; Cognee for semantic persistence; Git worktrees plus sandbox isolation; optional Redis, AWS, Novita. Reference repos: https://github.com/pingdotgg/t3code ; https://github.com/OpenHands/software-agent-sdk ; https://github.com/gastownhall/beads ; https://github.com/topoteretes/cognee . Check licenses and versions before reuse. Related research: SWE-Search, AlphaEvolve, Agora, MAP-Elites, conflict-driven clause learning, truth maintenance. Prioritize core reactive loop, then UI and benchmarks, then advanced coverage/composition/adaptive scheduling. Recursive swarms are stretch.
+
+## Architectural direction (12:55 PST update)
+Agreed evolution, not a replacement: `docs/DIRECTION.md` (thesis, truth rules, search abstraction, evaluation claim) and implementation handoff `docs/coordination/NEXT_PHASE.md`.
