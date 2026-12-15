@@ -1,0 +1,103 @@
+{
+  "ADPR": {
+    "resolved": 0,
+    "total": 5,
+    "value": 0.0
+  },
+  "ADPR_official": {
+    "resolved": 0,
+    "total": 5,
+    "value": 0.0
+  },
+  "DRS": {
+    "cachetools.core_to_func.maxsize_and_lock_contract": null,
+    "cachetools.core_to_func.wrapper_metadata_contract": null,
+    "cachetools.keys_to_cachedmethod.typed_method_key_contract": null,
+    "cachetools.keys_to_func.typed_key_contract": null,
+    "cachetools.keys_to_func.untyped_key_contract": null
+  },
+  "DRS_official": {
+    "cachetools.core_to_func.maxsize_and_lock_contract": null,
+    "cachetools.core_to_func.wrapper_metadata_contract": null,
+    "cachetools.keys_to_cachedmethod.typed_method_key_contract": null,
+    "cachetools.keys_to_func.typed_key_contract": null,
+    "cachetools.keys_to_func.untyped_key_contract": null
+  },
+  "agent_actions": [],
+  "benchmark": "asyncodebench",
+  "benchmark_commit": "2a639b049f249e79eb2031876bc06a110be9ac3a",
+  "benchmark_version": "v0.3",
+  "checker_transitions": [
+    {
+      "agent_id": "decorator_agent",
+      "checkpoint_type": "agent_artifact",
+      "integrated_passed": [],
+      "recorded_at": "2026-12-15T12:50:53.183506",
+      "workspace_kind": "agent_workspace"
+    },
+    {
+      "agent_id": "key_agent",
+      "checkpoint_type": "agent_artifact",
+      "integrated_passed": [],
+      "recorded_at": "2026-12-15T12:51:15.676931",
+      "workspace_kind": "agent_workspace"
+    },
+    {
+      "agent_id": "key_agent",
+      "checkpoint_type": "agent_artifact",
+      "integrated_passed": [],
+      "recorded_at": "2026-12-15T12:51:39.130665",
+      "workspace_kind": "agent_workspace"
+    },
+    {
+      "agent_id": "key_agent",
+      "checkpoint_type": "integration_after_merge",
+      "integrated_passed": [],
+      "recorded_at": "2026-12-15T12:52:03.686405",
+      "workspace_kind": "integrated_workspace"
+    },
+    {
+      "agent_id": "decorator_agent",
+      "checkpoint_type": "agent_artifact",
+      "integrated_passed": [],
+      "recorded_at": "2026-12-15T12:52:32.103139",
+      "workspace_kind": "agent_workspace"
+    },
+    {
+      "agent_id": "decorator_agent",
+      "checkpoint_type": "integration_after_merge",
+      "integrated_passed": [],
+      "recorded_at": "2026-12-15T12:53:00.823427",
+      "workspace_kind": "integrated_workspace"
+    },
+    {
+      "agent_id": null,
+      "checkpoint_type": "final_integrated",
+      "integrated_passed": [],
+      "recorded_at": "2026-12-15T12:53:30.191580",
+      "workspace_kind": "integrated_workspace"
+    }
+  ],
+  "configuration": "official_async_private_diagnostic_adapter",
+  "discovery_events": [],
+  "elapsed_seconds": 156.4,
+  "final_tests": {
+    "failed": 62,
+    "passed": 153,
+    "total": 215
+  },
+  "input_tokens": 0,
+  "invalidated_candidate_ids": [],
+  "label": "no_llm_wiring_smoke",
+  "metrics_agree_with_official": true,
+  "model": "test/no-model-call",
+  "note": "Real run of the official AsynCodeBench harness (Docker) with its DiagnosticAgentAdapter, which makes no code changes and no model calls. Proves harness wiring and metric parsing only; ADPR 0/5 is expected. Not a swarm result.",
+  "outcome": "failed",
+  "output_tokens": 0,
+  "replans": [],
+  "run_id": "asyncodebench:smoke-out",
+  "seed_or_trial": 0,
+  "task_id": "asyncodebench-cachetools.async-private.v0.3",
+  "token_budget": null,
+  "total_cost": 0.0
+}
