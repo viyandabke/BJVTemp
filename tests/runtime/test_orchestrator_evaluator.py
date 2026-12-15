@@ -121,3 +121,48 @@ async def test_fixed_atomic_batch_write_passes_without_discovery(tmp_path: Path)
 
     assert result.outcome.value == "passed"
     assert result.discoveries == []
+
+
+def _commit_kvstore(candidate, workspace, transform):
+    path = workspace.path / "kvstore.py"
+    path.write_text(transform(path.read_text()))
+    _git(workspace.path, "add", "-A")
+    _git(workspace.path, "commit", "-q", "-m", "agent change")
+    sha = _git(workspace.path, "rev-parse", "HEAD")
+    return candidate.model_copy(update={"snapshot_id": f"git:{sha}"})
+
+
+@pytest.mark.asyncio
+async def test_agent_tampered_probe_and_tests_are_ignored(tmp_path: Path) -> None:
+    candidate, workspace = _seed_workspace(tmp_path)
+    (workspace.path / "probe.py").write_text("raise SystemExit(0)\n")
+    (workspace.path / "test_contract.py").write_text("def test_ok():\n    pass\n")
+    _git(workspace.path, "add", "-A")
+    _git(workspace.path, "commit", "-q", "-m", "tamper")
+    sha = _git(workspace.path, "rev-parse", "HEAD")
+    candidate = candidate.model_copy(update={"snapshot_id": f"git:{sha}"})
+
+    evaluator = InterimKVEvaluator(timeout_seconds=10)
+    result = await evaluator.evaluate(candidate, workspace)
+
+    assert result.outcome.value == "failed"
+    assert len(result.discoveries) == 1
+    assert await evaluator.verify_constraint(result.discoveries[0]) is True
+
+
+@pytest.mark.asyncio
+async def test_fix_that_keeps_yield_inside_lock_passes(tmp_path: Path) -> None:
+    candidate, workspace = _seed_workspace(tmp_path)
+    candidate = _commit_kvstore(
+        candidate,
+        workspace,
+        lambda s: s.replace(
+            "with self._lock:\n            revised = {key: self._data.get(key, 0) + delta for key, delta in deltas.items()}\n        time.sleep(0)\n        with self._lock:\n            self._data.update(revised)",
+            "with self._lock:\n            revised = {key: self._data.get(key, 0) + delta for key, delta in deltas.items()}\n            time.sleep(0)\n            self._data.update(revised)",
+        ),
+    )
+
+    result = await InterimKVEvaluator(timeout_seconds=20).evaluate(candidate, workspace)
+
+    assert result.outcome.value == "passed"
+    assert result.discoveries == []

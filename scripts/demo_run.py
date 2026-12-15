@@ -36,8 +36,8 @@ from engine.runtime.workspace import GitWorktreeManager  # noqa: E402
 log = logging.getLogger("demo_run")
 
 DEFAULT_OBJECTIVE = (
-    "Make the kvstore safe for concurrent batch_write callers without regressing "
-    "get/put/increment behavior."
+    "Improve the kvstore service for production use. Each team follows its own team task; "
+    "verified constraints override team tasks."
 )
 
 

@@ -1,0 +1,3 @@
+.swarm/
+__pycache__/
+.pytest_cache/

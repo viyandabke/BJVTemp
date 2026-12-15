@@ -27,9 +27,6 @@ from engine.models import ResourceKind, ResourceRef  # noqa: E402
 from engine.ports import MemoryQuery  # noqa: E402
 from scripts import demo_run  # noqa: E402
 
-FRESH_OBJECTIVE = "Plan first, then make the KV store safe without relying on atomic batch_write"
-
-
 async def run(args, timeout: float) -> int:
     store, memory, controller = demo_run.build_runtime(
         args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db
@@ -79,8 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         i = argv.index("--timeout")
         timeout = float(argv[i + 1])
         del argv[i : i + 2]
-    if "--objective" not in argv:
-        argv += ["--objective", FRESH_OBJECTIVE]
+    # Same objective and team tasks as the first run: only memory differs.
     return asyncio.run(run(demo_run.parse_args(argv), timeout))
 
 

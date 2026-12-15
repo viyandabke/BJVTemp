@@ -95,3 +95,37 @@ async def test_pause_methods_are_scoped_and_idempotent(tmp_path: Path) -> None:
 
     assert await controller.pause_agent("missing", "manual") is False
     assert await controller.pause_run("missing", "manual") is False
+
+
+class QueuedMemory(RecordingMemory):
+    """Cognee Cloud answers 'queued' (accepted, still indexing) for every write."""
+
+    async def persist_discovery(self, discovery, tenant_id: str, project_id: str):
+        receipt = await super().persist_discovery(discovery, tenant_id, project_id)
+        return receipt.model_copy(update={"status": "queued"})
+
+
+@pytest.mark.asyncio
+async def test_queued_cognee_write_still_emits_memory_persisted_and_team_tasks(tmp_path: Path) -> None:
+    store = RecordingEventStore()
+    provider = CoordinatedAgentProvider()
+    controller = Orchestrator(
+        event_store=store,
+        workspace_manager=GitWorktreeManager(tmp_path / "workspaces", tmp_path / "workspace-artifacts"),
+        memory=QueuedMemory(),
+        agent_provider=provider,
+        evaluator=InterimKVEvaluator(timeout_seconds=10),
+        artifacts_root=tmp_path / "artifacts",
+    )
+    run_id = await controller.start_run(StartRunRequest(objective="Make concurrent batch writes correct"))
+    await controller.wait_for_run(run_id, timeout=10)
+    types = [event.type for event in await store.list(run_id)]
+
+    assert "memory.persisted" in types
+    assert ".swarm/" in (tmp_path / "artifacts" / run_id / "seed" / ".gitignore").read_text()
+    infra = next(r for r in provider.requests.values() if r.team_id == "team-infra")
+    perf = next(r for r in provider.requests.values() if r.team_id == "team-performance" and not r.revised_constraints)
+    replan = next(r for r in provider.requests.values() if r.revised_constraints)
+    assert "TEAM TASK" in infra.objective and "batch_write" in infra.objective
+    assert infra.objective != perf.objective
+    assert "NOT atomic" in replan.objective

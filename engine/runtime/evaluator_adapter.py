@@ -3,6 +3,11 @@
 Commands are fixed argument arrays, never shell strings. The adapter records
 the workspace and Git snapshot used for each proposed discovery, then refuses
 hard verification if tracked files or HEAD have changed before the rerun.
+
+The probe and contract tests are TRUSTED harness files: each check copies the
+candidate workspace to a scratch directory and overwrites ``probe.py`` and
+``test_contract.py`` with the seeded originals, so an agent cannot make the
+deterministic check pass by editing it.
 """
 
 from __future__ import annotations
@@ -11,8 +16,10 @@ import asyncio
 import hashlib
 import json
 import platform
+import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,7 +41,11 @@ from engine.models import (
 from engine.ports import Workspace
 
 EVALUATOR_ID = "interim-kv-atomicity"
-EVALUATOR_VERSION = "1"
+EVALUATOR_VERSION = "2"
+TRUSTED_HARNESS = Path(__file__).resolve().parents[2] / "workloads" / "kvstore"
+HARNESS_FILES = ("probe.py", "test_contract.py")
+UNIT_COMMAND = (sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_contract.py")
+PROBE_COMMAND = (sys.executable, "probe.py", "--threads", "4", "--iterations", "8")
 
 
 @dataclass(frozen=True)
@@ -56,6 +67,7 @@ class InterimKVEvaluator:
         self.project_id = project_id
         self.repository_id = repository_id
         self.timeout_seconds = timeout_seconds
+        self.evaluator_version = EVALUATOR_VERSION
         self.environment_fingerprint = (
             f"{platform.system().lower()}-{platform.machine().lower()}-py"
             f"{sys.version_info.major}.{sys.version_info.minor}"
@@ -63,14 +75,10 @@ class InterimKVEvaluator:
         self._snapshots: dict[str, _RecordedSnapshot] = {}
 
     async def evaluate(self, candidate, workspace: Workspace) -> EvaluationResult:
-        unit = await self._run([sys.executable, "-m", "pytest", "-q", "test_contract.py"], workspace.path)
+        unit, probe = await self._run_trusted(workspace.path, unit_tests=True)
         if unit.returncode != 0:
             return self._result(candidate.id, EvaluationOutcome.FAILED, [], [])
 
-        probe = await self._run(
-            [sys.executable, "probe.py", "--threads", "4", "--iterations", "8"],
-            workspace.path,
-        )
         summary = (probe.stdout + probe.stderr).strip()[-2000:]
         if probe.returncode == 0:
             return self._result(candidate.id, EvaluationOutcome.PASSED, [], [])
@@ -140,10 +148,7 @@ class InterimKVEvaluator:
         recorded = self._snapshots.get(discovery.id)
         if recorded is None or not await self._matches_snapshot(recorded):
             return False
-        probe = await self._run(
-            [sys.executable, "probe.py", "--threads", "4", "--iterations", "8"],
-            recorded.workspace_path,
-        )
+        _, probe = await self._run_trusted(recorded.workspace_path, unit_tests=False)
         summary = (probe.stdout + probe.stderr).strip()[-2000:]
         return self._is_reproduced_counterexample(probe.returncode, summary)
 
@@ -164,6 +169,26 @@ class InterimKVEvaluator:
         head = await self._run(["git", "rev-parse", "HEAD"], recorded.workspace_path)
         diff = await self._run(["git", "diff", "--quiet", "--"], recorded.workspace_path)
         return head.returncode == 0 and head.stdout.strip() == recorded.commit_sha and diff.returncode == 0
+
+    async def _run_trusted(
+        self, workspace_path: Path, *, unit_tests: bool
+    ) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
+        """Run the seeded harness against a scratch copy of the candidate's code."""
+        with tempfile.TemporaryDirectory(prefix="kv-eval-") as tmp:
+            scratch = Path(tmp) / "candidate"
+            await asyncio.to_thread(
+                shutil.copytree,
+                workspace_path,
+                scratch,
+                ignore=shutil.ignore_patterns(".git", ".swarm", "__pycache__", ".pytest_cache"),
+            )
+            for name in HARNESS_FILES:
+                shutil.copyfile(TRUSTED_HARNESS / name, scratch / name)
+            skipped = subprocess.CompletedProcess(list(UNIT_COMMAND), 0, "", "")
+            unit = await self._run(list(UNIT_COMMAND), scratch) if unit_tests else skipped
+            if unit.returncode != 0:
+                return unit, skipped
+            return unit, await self._run(list(PROBE_COMMAND), scratch)
 
     async def _run(self, command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         def invoke() -> subprocess.CompletedProcess[str]:

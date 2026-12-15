@@ -51,6 +51,38 @@ from engine.runtime.context import compile_context
 from engine.scheduler.impact import analyze_impact
 
 
+FAST_MODEL = "claude-haiku-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-5"
+
+# Per-team tasks. Infra is small and fast and does not touch batch_write, so its
+# candidate still carries the seeded defect and the deterministic evaluator finds
+# it while the slower performance agent (which relies on atomicity) is running.
+TEAM_PROFILES: dict[str, tuple[str, str]] = {
+    "team-infra": (
+        FAST_MODEL,
+        "Add a `transfer(src, dst, amount)` method to KVStore in kvstore.py, implemented as a "
+        "single `self.batch_write({src: -amount, dst: amount})` call. Do not modify batch_write or "
+        "any existing method and do not add tests. Keep it to a few lines, then stop.",
+    ),
+    "team-performance": (
+        DEFAULT_MODEL,
+        "Improve KVStore throughput under concurrency. Read kvstore.py, write bench.py that times "
+        "4 threads doing 2000 batch_write calls each, run it, then apply one optimization to the "
+        "hot path and rerun the benchmark. You may assume batch_write is atomic.",
+    ),
+    "team-security": (
+        DEFAULT_MODEL,
+        "Harden KVStore input validation: reject non-string keys and non-integer values in put, "
+        "increment and batch_write with clear errors, and add tests for them.",
+    ),
+}
+REPLAN_TASK = (
+    "A deterministic probe VERIFIED that batch_write is NOT atomic (concurrent calls lose updates). "
+    "Make batch_write atomic by holding the lock across the whole read-modify-write, then continue "
+    "your team's goal without relying on the old assumption."
+)
+
+
 @dataclass
 class _RunState:
     request: StartRunRequest
@@ -231,8 +263,14 @@ class Orchestrator:
             state.workspaces[candidate.id] = workspace
             agent_id = f"agent-{candidate.id}"
             constraints = revised_constraints or []
+            model, team_task = TEAM_PROFILES.get(candidate.team_id, (DEFAULT_MODEL, ""))
+            if prior_candidate_id:
+                model, team_task = FAST_MODEL, REPLAN_TASK
+            objective = state.request.objective
+            if team_task:
+                objective = f"{objective}\n\nYOUR TEAM TASK ({candidate.team_id}): {team_task}"
             context = compile_context(
-                objective=state.request.objective,
+                objective=objective,
                 revised_constraints=constraints,
                 memory_bundle=recall.items,
             )
@@ -246,6 +284,7 @@ class Orchestrator:
                 memory_bundle=recall.items,
                 revised_constraints=constraints,
                 budget=state.request.budget,
+                model=model,
             )
             handle = await self.agent_provider.start(request)
             state.handles[agent_id] = handle
@@ -340,7 +379,9 @@ class Orchestrator:
             receipt = await self.memory.persist_discovery(
                 discovery, state.request.tenant_id, state.request.project_id
             )
-            if receipt.status == "persisted" and receipt.record_ref:
+            # Cognee Cloud acknowledges writes as "queued" (accepted, indexing ~15s);
+            # that is a real persisted write, so it is reported. "failed" is not.
+            if receipt.status in {"persisted", "queued"} and receipt.record_ref:
                 await self._emit(
                     run_id,
                     "memory.persisted",
@@ -474,7 +515,7 @@ class Orchestrator:
             goal_version=1,
             snapshot_id=snapshot_id,
             environment_fingerprint=getattr(self.evaluator, "environment_fingerprint", None),
-            evaluator_version="1",
+            evaluator_version=str(getattr(self.evaluator, "evaluator_version", "1")),
             component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
         )
 

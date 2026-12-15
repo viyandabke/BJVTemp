@@ -34,7 +34,13 @@ def run_atomicity_probe(*, thread_count: int = 4, iterations: int = 8) -> ProbeR
     barrier = threading.Barrier(thread_count)
 
     def synchronized_yield(_: float) -> None:
-        barrier.wait(timeout=5)
+        # Line the threads up at the yield point. If a candidate holds its lock
+        # across the yield (a correct fix), the other threads can never arrive:
+        # the barrier breaks and the yield degrades to a no-op instead of failing.
+        try:
+            barrier.wait(timeout=1)
+        except threading.BrokenBarrierError:
+            pass
 
     def worker() -> None:
         for _ in range(iterations):
