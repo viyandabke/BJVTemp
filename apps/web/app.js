@@ -87,6 +87,7 @@ function cardHtml(sel, state) {
     const canPause = app.kind === "live" && app.controller && a && M.look(state, c) === "working";
     const reason = c.reason && !/^(agent (started|completed)|evaluation completed)$/.test(c.reason) ? plain(state, c.reason) : null;
     return `<h3>${esc(M.workLabel(c))}</h3><p class="sub">${esc(M.teamName(c.team))} · ${esc(M.stateWord(state, c))}</p><dl>` +
+      row("Size on the map", app.viewName === "map" ? esc(`${Math.round(M.progress(state, c) * 100)}% of the room at its spot, because it is ${M.stateWord(state, c).toLowerCase()}`) : null) +
       row("Relies on being true", c.assumptions.length ? c.assumptions.map((k) => `<code>${esc(k)}</code>`).join("<br>") : "Nothing the runtime can check") +
       row("Also assumes", c.hypotheses.length ? `<ul>${c.hypotheses.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : null) +
       row("What happened to it", hits.length ? `<ul>${hits.join("")}</ul>` : null) +
@@ -118,13 +119,16 @@ function cardHtml(sel, state) {
   }
   if (sel.kind === "team") {
     const items = [...state.candidates.values()].filter((c) => c.team === sel.id);
+    const g = app.viewName === "map" && app.view.geometry ? app.view.geometry().teams.find((t) => t.id === sel.id) : null;
     return `<h3>${esc(M.teamName(sel.id))}</h3><p class="sub">Team</p><dl>` +
+      row("Region size", g ? esc(`${Math.round(g.scale * 100)}% of its full outline, because it has ${g.plans} plan${g.plans === 1 ? "" : "s"}`) : null) +
       row("Work", items.length ? `<ul>${items.map((c) => `<li>${esc(M.workLabel(c))}: ${esc(M.stateWord(state, c).toLowerCase())}</li>`).join("")}</ul>` : "Nothing proposed yet") + "</dl>";
   }
   if (sel.kind === "goal") {
     const t = M.tally(state);
     const hits = state.recalls.filter((r) => r.ids.length).length;
     return `<h3>The goal</h3><p class="sub">${esc(state.goalId ?? "Not started")}${state.goalVersion ? `, version ${state.goalVersion}` : ""}</p><dl>` +
+      row("How this outline is drawn", app.viewName === "map" ? "The smallest outline that wraps every team's region, plus a margin. It grows when a team proposes more plans." : null) +
       row("Run", `<code>${esc(state.runId ?? "")}</code>`) + row("State", esc(state.status)) +
       row("Teams", esc(state.teams.map(M.teamName).join(", "))) +
       row("Work", esc(`${t.total} pieces: ${t.done} passed, ${t.never} stopped before start, ${t.stopped} failed or paused, ${t.working + t.planned} still open`)) +
@@ -279,9 +283,36 @@ function withFlip(fn) {
   }
 }
 
+const SIZE_TABLE = [["Proposed", 42], ["Queued", 46], ["Next in line", 55], ["Subagent working", "70%, plus 2% per output, up to 86%"],
+  ["Being checked", 88], ["Passed checks", 100], ["Stopped before any subagent started", 50], ["Stopped after a subagent started", 70]];
+function drawHow(state) {
+  const btn = $("how"), panel = $("how-panel");
+  btn.hidden = app.viewName !== "map";
+  if (btn.hidden || panel.hidden) return;
+  const g = app.view.geometry();
+  const teamRows = g.teams.map((t) => `<tr><td>${esc(M.teamName(t.id))}</td><td>${t.plans}</td><td>${Math.round(t.scale * 100)}%</td></tr>`).join("");
+  const work = [...state.candidates.values()].sort((a, b) => a.order - b.order)
+    .map((c) => `<tr><td>${esc(M.workLabel(c))}</td><td>${esc(M.teamName(c.team))}</td><td>${esc(M.stateWord(state, c))}</td><td>${Math.round(M.progress(state, c) * 100)}%</td></tr>`).join("");
+  panel.innerHTML = `
+    <h3>The green goal area</h3>
+    <p>Drawn from the run, not by hand: it is the smallest convex outline that wraps every team's region, pushed out by a margin of ${g.margin} map units. It grows when a team proposes more plans. Before any team exists it shows the outline from the original sketch.</p>
+    <h3>Team regions</h3>
+    <p>Each team keeps the outline from the sketch (later teams get a generated one) and a fixed place. Its size comes from how many plans it has proposed: 62% of the full outline with none, rising towards 95%. Regions are never allowed to touch.</p>
+    ${teamRows ? `<table><tr><th>Team</th><th>Plans</th><th>Size</th></tr>${teamRows}</table>` : ""}
+    <h3>Where each plan sits</h3>
+    <p>The page samples points inside the team's region and picks the ones furthest from the edge and from each other, so shapes and labels stay inside. Plans take those points in the order they were proposed. Plans with no team sit in green space outside every region.</p>
+    <h3>How big each plan is</h3>
+    <p>Its size is the room at its spot multiplied by how far it has got:</p>
+    <table><tr><th>State</th><th>Share of its room</th></tr>${SIZE_TABLE.map(([s, v]) => `<tr><td>${esc(s)}</td><td>${typeof v === "number" ? `${v}%` : esc(v)}</td></tr>`).join("")}</table>
+    ${work ? `<table><tr><th>Plan</th><th>Team</th><th>Now</th><th>Size</th></tr>${work}</table>` : ""}
+    <p>Each plan's outline is a six-sided shape generated from its ID, so it looks the same every time. The outline itself means nothing.</p>
+    <p class="note">Position means nothing: being nearer the centre or the edge is not progress.</p>`;
+}
+
 function render() {
   const state = M.reduce(app.events.slice(0, app.cursor));
   withFlip(() => app.view.update(state, focusFor(state)));
+  drawHow(state);
   drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state);
   if (app.unknown.size) setConn(`Unknown event types: ${[...app.unknown].join(", ")}`, "error");
 }
@@ -386,6 +417,7 @@ async function post(path, body) { return getJson(path, { method: "POST", headers
 const pick = (el) => { const t = el.closest?.("[data-kind]"); return t ? { kind: t.dataset.kind, id: t.dataset.id } : null; };
 
 document.querySelectorAll(".views button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+$("how").addEventListener("click", () => { const p = $("how-panel"); p.hidden = !p.hidden; $("how").setAttribute("aria-expanded", String(!p.hidden)); $("how").textContent = p.hidden ? "How is this drawn?" : "Close"; render(); });
 $("run-pick").addEventListener("change", () => { $("run").hidden = $("run-pick").value !== "live"; if ($("run-pick").value !== "live") openFromForm(); else $("run").focus(); });
 $("open-form").addEventListener("submit", (e) => { e.preventDefault(); openFromForm(); });
 $("play").addEventListener("click", () => {
@@ -448,5 +480,6 @@ const firstRun = params.get("run") ?? "sample";
 $("run-pick").value = firstRun === "sample" || firstRun === "fixture" ? firstRun : "live";
 $("run").hidden = $("run-pick").value !== "live";
 if ($("run-pick").value === "live") $("run").value = firstRun;
+if (params.get("how") === "1") { $("how-panel").hidden = false; $("how").textContent = "Close"; }
 setView(params.get("view") ?? localStorage.getItem("goalmap.view") ?? "map");
 openFromForm();

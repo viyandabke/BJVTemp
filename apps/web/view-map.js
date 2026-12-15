@@ -91,7 +91,8 @@ function spotsInside(shape, n) {
 }
 
 // Points in the goal area that are clear of every team region, for work with no team.
-function freeSpots(regionShapes, n) {
+function freeSpots(regionShapes, n, goal) {
+  const GOAL = goal;
   const xs = GOAL.map((p) => p[0]), ys = GOAL.map((p) => p[1]);
   const grid = [];
   for (let x = Math.min(...xs); x <= Math.max(...xs); x += 8) {
@@ -116,6 +117,45 @@ function freeSpots(regionShapes, n) {
   return chosen;
 }
 
+// ---------- how the goal outline is generated from the run ----------
+export const GOAL_MARGIN = 46;      // map units between the outermost team region and the goal edge
+const GOAL_POINTS = 72;             // the outline is resampled to this many points so it can glide
+export const regionScale = (plans) => 0.62 + 0.33 * (1 - Math.exp(-plans / 2.5));
+
+function hull(points) {             // convex hull, monotone chain
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), q) <= 0) lower.pop(); lower.push(q); }
+  for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), q) <= 0) upper.pop(); upper.push(q); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+// Samples a convex outline at fixed angles from its centre.
+function resample(poly) {
+  const [cx, cy] = centre(poly); const out = [];
+  for (let k = 0; k < GOAL_POINTS; k++) {
+    const a = -Math.PI + (k / GOAL_POINTS) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+    let best = 0;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [ax, ay] = poly[j], [bx, by] = poly[i], ex = bx - ax, ey = by - ay;
+      const den = dx * ey - dy * ex; if (Math.abs(den) < 1e-9) continue;
+      const t = ((ax - cx) * ey - (ay - cy) * ex) / den, u = ((ax - cx) * dy - (ay - cy) * dx) / den;
+      if (t > 0 && u >= 0 && u <= 1) best = Math.max(best, t);
+    }
+    out.push([cx + dx * best, cy + dy * best]);
+  }
+  return out;
+}
+// The goal: the smallest convex outline around every team region, pushed out by a margin.
+function goalOutline(regionShapes) {
+  if (!regionShapes.length) return resample(GOAL);
+  const h = hull(regionShapes.flat());
+  const [cx, cy] = centre(h);
+  const padded = h.map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1; return [x + ((x - cx) / d) * GOAL_MARGIN, y + ((y - cy) / d) * GOAL_MARGIN]; });
+  return resample(padded);
+}
+
 function regionFor(teamId, index) {
   if (index < TEAM_SHAPES.length) return TEAM_SHAPES[index];
   const [x, y, r] = EXTRA_SPOTS[(index - TEAM_SHAPES.length) % EXTRA_SPOTS.length];
@@ -126,6 +166,7 @@ export function createMapView() {
   let svg, layer = {}, raf = 0, clock = 0, dt = 0.016;
   const regions = new Map(), nodes = new Map(), finds = new Map(), links = new Map(), trails = new Map();
   let lead = null, leadTarget = null, freeCache = { key: null, spots: [] };
+  let goalEl = null, goalCur = resample(GOAL), goalTgt = goalCur;
 
   function mount(container) {
     svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, class: "map", role: "img", "aria-label": "Goal map" });
@@ -136,7 +177,7 @@ export function createMapView() {
       mk("rect", { width: 9, height: 9, fill: c.dark }, p);
       mk("line", { x1: 0, y1: 0, x2: 0, y2: 9, stroke: c.fill, "stroke-width": 5 }, p);
     }
-    mk("polygon", { points: str(GOAL), fill: GOAL_GREEN.fill, "data-kind": "goal", "data-id": "goal" }, svg);
+    goalEl = mk("polygon", { points: str(goalCur), fill: GOAL_GREEN.fill, "data-kind": "goal", "data-id": "goal" }, svg);
     for (const name of ["regions", "trails", "links", "nodes", "finds", "lead"]) layer[name] = mk("g", {}, svg);
     layer.findHead = mk("text", { x: 34, y: 604, class: "find-head" }, layer.finds);
     lead = mk("line", { stroke: "#444", "stroke-width": 2.5, "pointer-events": "none", visibility: "hidden" }, layer.lead);
@@ -154,12 +195,20 @@ export function createMapView() {
     const liveTeams = new Set(state.teams);
     for (const [id, r] of regions) if (!liveTeams.has(id)) { r.el.remove(); regions.delete(id); }
     state.teams.forEach((id, i) => {
-      if (regions.has(id)) return;
-      const shape = scaleAbout(regionFor(id, i), 0.9);
-      const el = mk("polygon", { points: str(shape), fill: colourFor(i).fill, class: "region", "data-kind": "team", "data-id": id }, layer.regions);
-      const xs = shape.map((p) => p[0]), ys = shape.map((p) => p[1]);
-      regions.set(id, { el, shape, centre: centre(shape), bw: Math.max(...xs) - Math.min(...xs), bh: Math.max(...ys) - Math.min(...ys), spots: new Map() });
+      let r = regions.get(id);
+      if (!r) {
+        const base = regionFor(id, i);
+        r = { base, el: mk("polygon", { fill: colourFor(i).fill, class: "region", "data-kind": "team", "data-id": id }, layer.regions), spots: new Map(), scaleCur: 0.4 };
+        regions.set(id, r);
+      }
+      // A team's region grows with the number of plans it has proposed (62% to 95% of its full outline).
+      r.plans = [...state.candidates.values()].filter((c) => c.team === id).length;
+      r.scale = regionScale(r.plans);
+      r.shape = scaleAbout(r.base, r.scale); r.centre = centre(r.shape);
+      const xs = r.shape.map((p) => p[0]), ys = r.shape.map((p) => p[1]);
+      r.bw = Math.max(...xs) - Math.min(...xs); r.bh = Math.max(...ys) - Math.min(...ys);
     });
+    goalTgt = goalOutline([...regions.values()].map((r) => r.shape));
 
     // where each piece of work sits
     const want = new Map();
@@ -167,8 +216,9 @@ export function createMapView() {
       const reg = regions.get(teamId);
       const items = [...state.candidates.values()].filter((c) => c.team === teamId).sort((a, b) => a.order - b.order);
       const n = items.length;
-      if (!reg.spots.has(n)) reg.spots.set(n, spotsInside(reg.shape, n));
-      const spots = reg.spots.get(n);
+      const key = `${n}|${reg.scale.toFixed(3)}`;
+      if (!reg.spots.has(key)) reg.spots.set(key, spotsInside(reg.shape, n));
+      const spots = reg.spots.get(key);
       items.forEach((c, i) => {
         const s = spots[i];
         want.set(c.id, { c, x: s.x, y: s.y - 8, r: Math.min(70, s.room * 0.78) * progress(state, c), index: state.teams.indexOf(teamId) });
@@ -177,8 +227,8 @@ export function createMapView() {
     // work with no team (for example a combined candidate) sits between its parents
     const loose = [...state.candidates.values()].filter((c) => !c.team && !want.has(c.id)).sort((a, b) => a.order - b.order);
     if (loose.length) {
-      const key = `${state.teams.length}|${loose.length}`;
-      if (freeCache.key !== key) freeCache = { key, spots: freeSpots([...regions.values()].map((r) => r.shape), loose.length) };
+      const key = `${loose.length}|${[...regions.values()].map((r) => r.scale.toFixed(3)).join(",")}`;
+      if (freeCache.key !== key) freeCache = { key, spots: freeSpots([...regions.values()].map((r) => r.shape), loose.length, goalTgt) };
       loose.forEach((c, i) => {
         const s = freeCache.spots[i] ?? { x: 620, y: 640, room: 30 };
         want.set(c.id, { c, x: s.x, y: s.y, r: Math.min(42, s.room * 0.75) * progress(state, c), index: -1 });
@@ -200,7 +250,7 @@ export function createMapView() {
       n.body.setAttribute("fill", l === "stopped" ? `url(#stripe${w.index})` : col.dark);
       n.body.setAttribute("fill-opacity", l === "planned" ? 0.001 : 1);
       n.body.setAttribute("stroke", l === "done" ? INK : col.dark);
-      n.body.setAttribute("stroke-width", l === "done" ? 4.5 : l === "planned" || never ? 3 : 0);
+      n.body.setAttribute("stroke-width", l === "done" ? 2 : l === "planned" || never ? 2.5 : 0);
       n.body.setAttribute("stroke-dasharray", l === "planned" || never ? "7 6" : "none");
       n.name.textContent = cut(workLabel(w.c), 16) + (l === "done" ? " ✓" : "");
       n.name.setAttribute("fill", l === "planned" ? col.dark : "#fff");
@@ -274,6 +324,15 @@ export function createMapView() {
 
   function frame() {
     const ease = 1 - Math.exp(-dt * 8), slow = 1 - Math.exp(-dt * 4.5);
+    for (const r of regions.values()) {
+      if (r.scale === undefined) continue;
+      r.scaleCur += (r.scale - r.scaleCur) * slow;
+      r.el.setAttribute("points", str(scaleAbout(r.base, r.scaleCur)));
+    }
+    for (let k = 0; k < goalCur.length; k++) {
+      goalCur[k] = [goalCur[k][0] + (goalTgt[k][0] - goalCur[k][0]) * slow, goalCur[k][1] + (goalTgt[k][1] - goalCur[k][1]) * slow];
+    }
+    goalEl.setAttribute("points", str(goalCur));
     for (const n of nodes.values()) {
       const c = n.cur, t = n.tgt; if (!t) continue;
       c.x += (t.x - c.x) * ease; c.y += (t.y - c.y) * ease; c.r += (t.r - c.r) * ease;
@@ -315,11 +374,20 @@ export function createMapView() {
     if (sel.kind === "work") { const n = nodes.get(sel.id); return n?.tgt ? [n.tgt.x, n.tgt.y] : null; }
     if (sel.kind === "finding") { const f = finds.get(sel.id); return f ? [f.x, f.y] : null; }
     if (sel.kind === "team") { const r = regions.get(sel.id); return r ? [(r.shape[0][0] + r.centre[0]) / 2, (r.shape[0][1] + r.centre[1]) / 2] : null; }
-    if (sel.kind === "goal") return [GOAL[4][0], GOAL[4][1] - 24];
+    if (sel.kind === "goal") { const low = goalTgt.reduce((m, p) => (p[1] > m[1] ? p : m)); return [low[0], low[1] - 24]; }
     return null;
   }
 
   function setLead(target) { leadTarget = target; }
 
-  return { mount, unmount, update, anchorOf, setLead, width: W, height: H };
+  // Live numbers for the "How is this drawn?" panel.
+  function geometry() {
+    return {
+      teams: [...regions.entries()].map(([id, r]) => ({ id, plans: r.plans ?? 0, scale: r.scale ?? 0 })),
+      margin: GOAL_MARGIN,
+      work: [...nodes.entries()].map(([id, n]) => ({ id, room: n.tgt ? n.tgt.r : 0 })),
+    };
+  }
+
+  return { mount, unmount, update, anchorOf, setLead, geometry, width: W, height: H };
 }
