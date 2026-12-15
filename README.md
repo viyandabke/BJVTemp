@@ -54,3 +54,7 @@ uvicorn apps.server.main:app --reload
 ```
 
 Before agent work, run `entire status`. Use a dedicated branch/worktree, keep secrets in an ignored `.env`, and never report synthetic fixtures as real executions or benchmarks.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
