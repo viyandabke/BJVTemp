@@ -1,0 +1,20 @@
+<pasted_content id="b4ac">
+You're the core lead for BJVTemp. Work from /Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core (branch core). Run date first.
+Read docs/coordination/LEAD_HANDOFF_1330.md and follow it, then docs/DIRECTION.md and docs/coordination/CORE_HANDOFF.md (environment, rules, secret scan before push).
+NEXT_PHASE A–D are done. Work the open items in priority order toward the 3:00 freeze and 3:30 submit.
+Don't run any benchmark or multi-run comparison without my explicit OK right before. Single smoke runs are fine.
+</pasted_content id="b4ac">
+
+ this is from my other claude! ^ can we just align on how it's going and open tasks
+
+---
+
+oh yeah can you do all the synk stuff for me, don't start yet lmk what i should have my codex agent do right now
+
+---
+
+;ok yeah im good with that, go ahead with 1 and 2 hold up on 3
+
+---
+
+ok im good to do 3, my codex also finished so you can go ahead adn do everything here
