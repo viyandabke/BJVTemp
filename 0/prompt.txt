@@ -1,0 +1,11 @@
+core orchestrator good i think can go ahead and work more
+
+---
+
+<task-notification>
+<task-id>bre3elrca</task-id>
+<tool-use-id>toolu_01SYhTruYLppsQhJg7VbHRnh</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-jt-Desktop-Projects-BJVTemp/52c88434-4188-4420-b592-800fed0dd620/tasks/bre3elrca.output</output-file>
+<status>failed</status>
+<summary>Background command "Run live demo server with one real run" failed with exit code 143</summary>
+</task-notification>
