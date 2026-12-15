@@ -160,7 +160,7 @@ function drawKey(state) {
   const sw = (style) => `<span class="sw" style="${style}"></span>`;
   const blue = teamColour(state, state.teams[1] ?? state.teams[0]);
   const rows = {
-    map: `<li>Goal<span class="dot" style="background:${GOAL_GREEN.dot}"></span></li>${teams}
+    map: `<li>Goal<span class="sw" style="background:${GOAL_GREEN.fill}"></span></li>${teams}
       <li><span>Planned, not started</span>${sw(`border:2.5px dashed ${blue.dark}`)}</li>
       <li><span>Subagent working<span class="note">grows as it gets further</span></span>${sw(`background:${blue.dark}`)}</li>
       <li><span>Passed checks</span>${sw(`background:${blue.dark};outline:3px solid #111;outline-offset:-3px`)}</li>

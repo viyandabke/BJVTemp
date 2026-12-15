@@ -137,7 +137,6 @@ export function createMapView() {
       mk("line", { x1: 0, y1: 0, x2: 0, y2: 9, stroke: c.fill, "stroke-width": 5 }, p);
     }
     mk("polygon", { points: str(GOAL), fill: GOAL_GREEN.fill, "data-kind": "goal", "data-id": "goal" }, svg);
-    for (const [x, y] of GOAL) mk("circle", { cx: x, cy: y, r: 6, fill: GOAL_GREEN.dot, "pointer-events": "none" }, svg);
     for (const name of ["regions", "trails", "links", "nodes", "finds", "lead"]) layer[name] = mk("g", {}, svg);
     layer.findHead = mk("text", { x: 34, y: 604, class: "find-head" }, layer.finds);
     lead = mk("line", { stroke: "#444", "stroke-width": 2.5, "pointer-events": "none", visibility: "hidden" }, layer.lead);
