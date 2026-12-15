@@ -1,0 +1,13 @@
+# Python environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Environment secrets
+.env
+.env.*
+
+# Cognee generated data
+cognee_system/
+data_storage/
