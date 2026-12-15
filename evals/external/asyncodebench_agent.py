@@ -91,6 +91,18 @@ def public_signatures(source: str, limit: int = 40) -> list[str]:
     return out[:limit]
 
 
+
+def _safe_members(archive: tarfile.TarFile, dest: Path) -> list[tarfile.TarInfo]:
+    """Members whose resolved path stays inside ``dest``; anything else aborts the mirror."""
+    root = os.path.realpath(dest)
+    safe = []
+    for member in archive.getmembers():
+        target = os.path.realpath(os.path.join(root, member.name))
+        if os.path.commonpath([root, target]) != root:
+            raise RuntimeError(f"refusing tar member outside workspace: {member.name!r}")
+        safe.append(member)
+    return safe
+
 class NoteStore:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -154,7 +166,7 @@ class SwarmAgentAdapter(AgentAdapter):
         ws = shlex.quote(request.workspace_path)
         encoded = self._sh(request, f"cd {ws} && tar --exclude=.git -czf - . | base64 -w0", timeout=300)
         with tarfile.open(fileobj=io.BytesIO(base64.b64decode(encoded)), mode="r:gz") as archive:
-            archive.extractall(dest, filter="data")  # rejects absolute paths, links out, devices
+            archive.extractall(dest, members=_safe_members(archive, dest), filter="data")
 
     def _write_back(self, request, rel: str, data: bytes) -> None:
         target = shlex.quote(str(Path(request.workspace_path) / rel))

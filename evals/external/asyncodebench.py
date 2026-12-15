@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -66,13 +65,17 @@ def load_dependencies(repo: Path, task: str = "asyncodebench:cachetools") -> lis
     ]
 
 
+# Constant shell program: CLI-derived values arrive as positional parameters ("$1", "$@"),
+# never as shell source. The shell is only needed to source the checkout's scripts/env.sh.
+_RUNNER_SCRIPT = (
+    'cd "$1" && shift && export ENV_FILE="$PWD/.env" && source scripts/env.sh && '
+    'exec uv run asyncodebench run "$@"'
+)
+
+
 def _runner_command(repo: Path, args: list[str]) -> list[str]:
     runner = repo / RUNNER_DIR
-    script = (
-        f"cd {shlex.quote(str(runner))} && export ENV_FILE=\"$PWD/.env\" && source scripts/env.sh && "
-        + " ".join(shlex.quote(a) for a in ["uv", "run", "asyncodebench", "run", *args])
-    )
-    return ["bash", "-c", script]
+    return ["bash", "-c", _RUNNER_SCRIPT, "asyncodebench-runner", str(runner), *args]
 
 
 def dry_run(repo: Path, task: str = "asyncodebench:cachetools", protocol: str = "async_private",

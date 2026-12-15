@@ -713,8 +713,6 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("error", (e) => setConn(`Page error: ${e.message}`, "error"));
 
 // ---------- start ----------
-// The runtime API only accepts http://localhost:5173 and :3000, so 127.0.0.1 would fail on CORS.
-if (location.hostname === "127.0.0.1") location.replace(location.href.replace("//127.0.0.1", "//localhost"));
 $("api").value = params.get("api") ?? "http://127.0.0.1:8000";
 app.api = $("api").value;
 const firstRun = params.get("run") ?? "demo-reroute";

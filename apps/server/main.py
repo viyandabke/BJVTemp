@@ -34,7 +34,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = REPO_ROOT / "fixtures" / "events.jsonl"
 FIXTURE_RUN_ID = "fixture"
 DEFAULT_DB = REPO_ROOT / "artifacts" / "runtime.db"
-CORS_ORIGINS = ["http://localhost:3000", "http://localhost:5173"]
+CORS_ORIGINS = [
+    f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (3000, 5173)
+]
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
