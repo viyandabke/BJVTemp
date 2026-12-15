@@ -8,7 +8,7 @@ Groundhog is a runtime in which several teams of coding agents share one Cognee 
 
 > **Developer preview:** the runtime and the workload interface work, but the public API is not yet stable.
 
-**Contents:** [Submission](#submission) · [Project summary](#project-summary) · [Evaluation results](#evaluation-results) · [Judging criteria](#judging-criteria) · [Run it](#run-it) · [Repository](#repository)
+**Contents:** [Submission](#submission) · [Project summary](#project-summary) · [Seeing it in the UI](#seeing-it-in-the-ui) · [Evaluation results](#evaluation-results) · [Judging criteria](#judging-criteria) · [Run it](#run-it) · [Repository](#repository)
 
 ---
 
@@ -144,6 +144,55 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | App explains its own development | ✅ The D-019 checkpoint excerpt (`data/checkpoint_01M9XTVCVFPB7C4CGA1ECSSES0.md`, ID on the first line) is loaded into Cognee. `python -m scripts.checkpoint_memory ask "..."`, run from a fresh process, recalls it with its checkpoint ID. |
 | Ontology grounding | ⚠️ Partial. `engine/memory/ontology/swarm.ttl` defines our entities (Discovery, Constraint, Predicate, Candidate, Agent, Team, Evidence, Checkpoint, Decision) and relations (contradicts, relies_on, repairs, evidenced_by, recorded_in_checkpoint). It's uploaded to Cognee Cloud, and every write sends its `ontology_key`; a real grounded write was accepted and indexed. We haven't yet checked that the resulting graph nodes are typed by these classes. |
 | MCP, Entire Trails | ❌ Not built. |
+
+---
+
+## Seeing it in the UI
+
+Groundhog's ideas are abstract: declared assumptions, verified counterexamples, impact analysis, and memory that outlives a session. The web app (`apps/web`) turns them into something you can follow in a couple of minutes without reading code or logs.
+
+**Every pixel comes from a real event.** The page reads the same ordered event stream the runtime writes (`GET /runs/{id}/events` over SSE). `model.js` replays the stream into state and into one plain English sentence per event. Nothing on screen is drawn from a separate model of the run, so what you see is what the runtime did. Runs whose events are marked `synthetic` say so in the status pill.
+
+### Questions and where to look
+
+| If you want to know… | Look at |
+|---|---|
+| What the swarm is trying to build, and what it's doing right now | The **Goal / Now** panel above every view, and the one-sentence caption under it |
+| Which assumption broke, and what it took down with it | The **Assumptions** view: one row per predicate (for example `kv.batch_write.atomic`). When a verified finding refutes it, the row is crossed out with every plan that relied on it. |
+| How one finding spread through the teams | The **Search** view: findings sit in a knowledge band above the team lanes, with dashed coloured lines down to the work they hit. Grey solid lines are ancestry. Stopped work collapses to a ghost. |
+| Whether memory did anything | Purple. Findings recalled from an earlier session come out of the **memory rail**. Each finding's card says whether it was saved and how many times it was recalled. **So far** counts the memory lookups that returned an earlier finding. |
+| How far each team has got | The **Map**: the goal is a green field, and each team's slice fills from the centre as its work passes checks. Running agents sit on the frontier. Pruned work pops out of the space. **How is this drawn?** explains the picture with the run's own numbers. |
+| Where each piece of work stands | The **Team board**: one column per team, cards moving from Waiting to Being worked on to Passed checks or Stopped |
+| What one agent actually did | The **agent bar**: follow a team or a single agent. Its card shows its session as the runtime saw it, step by step. |
+| In what order it all happened | The **timeline**: Play replays the run and slows down on the steps that matter. **What happened** lists every event as a sentence; click one to jump there. Routine agent output is hidden unless you ask for it. |
+
+### One colour language
+
+The same colours mean the same thing in every view, so a judge who learns them once can read any view:
+
+- **Red:** an assumption refuted, or work pruned before it started
+- **Amber:** work that depends on hit work and needs reassessing
+- **Purple:** memory, either a finding saved or recalled, or a constraint handed to a replan
+- **Green:** the goal, and work that passed its checks
+- **Team colours:** which team owns the work
+
+### Acting, not only watching
+
+The same page drives the runtime:
+
+- Start a run from an objective.
+- Pause the whole run.
+- Send a prompt that widens the goal. The goal is versioned and the map grows.
+
+Several browsers can open the same run at once, and all of them see the same server-authoritative state. The run picker lists live runs from `GET /runs`, and deep links (`?run=<id>&view=search&at=<step>`) open a run at a given view and step.
+
+### The demo, in the UI
+
+1. **Swarm 1: three teams harden a concurrent KV store.** One team's check refutes `kv.batch_write.atomic`. In the Assumptions view the row turns red. The running plan that relied on it is paused, and a queued plan that relied on it is pruned before it starts.
+2. **Swarm 2: a fresh session in the same project memory.** The finding comes out of the memory rail in purple before any agent starts, and the affected plans are crossed out without being run.
+3. **Swarm 3: scale.** The same views stay readable with more than 200 agents started.
+
+These three walkthroughs ship with the page so the story can be told without network access. They are synthetic, and the status pill says so. The evidence is the live runs listed in [How agents use memory at runtime](#how-agents-use-memory-at-runtime). Any of them opens in the same views by ID or from the **Live runs** list.
 
 ---
 
@@ -308,6 +357,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
 - **Before.** Run without memory (`--no-memory`). The infra agent finds the atomicity bug, and the performance agent is paused live: a red line on the map.
 - **After.** Restart with no context. Cognee recalls the finding, the runtime verifies it again, and the **Assumptions** view crosses out the affected strategies before any agent starts.
 - **Visible memory.** Each finding shows when it was saved to memory and how many times it was recalled. Purple lines connect it to the memory store and to the work it affected. The **So far** panel counts the memory lookups that returned an earlier finding.
+- **Digestible.** Every view is built from the runtime's own event stream, uses one colour language, and captions each step in a plain sentence. See [Seeing it in the UI](#seeing-it-in-the-ui).
 - **Backup.** The UI includes recorded walkthroughs. They are synthetic and labelled as such in the UI.
 
 ### Security (5%)
