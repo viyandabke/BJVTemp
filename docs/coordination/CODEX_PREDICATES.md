@@ -1,6 +1,6 @@
 # Codex handoff: predicate registry + multi-predicate evaluator (NEXT_PHASE step A)
 
-Written 13:20 PST by the core lead (Claude), who is building steps B and C (`engine/runtime/orchestrator.py`) **in
+Written about 13:10 PST by the core lead (Claude), who is building steps B and C (`engine/runtime/orchestrator.py`) **in
 parallel**. Submission deadline is 3:30 PM PST. Aim to finish by **13:55**.
 
 ## Where to work
@@ -48,7 +48,7 @@ Neutral descriptions only. Never put a truth value or hint in this file (agents 
    - evidence `source_ref` = the exact probe command including `--predicate`
    - summary naming the predicate
    Record the snapshot per discovery as today.
-3. **Outcome rule (decided by Jay/lead, 13:15):** `FAILED` if unit tests fail **or** a predicate listed in
+3. **Outcome rule (D-018: Jay asked the lead to decide):** `FAILED` if unit tests fail **or** a predicate listed in
    `candidate.assumptions` (by key) is contradicted. Otherwise `PASSED`, even if another predicate is contradicted; that
    contradiction is still emitted as a discovery. `ERROR` stays as today for unparseable probe output. Rationale: a candidate
    is judged on what it declared; contradictions it didn't rely on are knowledge, not its failure.
