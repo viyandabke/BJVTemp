@@ -99,11 +99,12 @@ async def test_invalid_draft_is_rejected(store) -> None:
     bad_payload = run_started().model_copy(update={"payload": {"goal_id": "x"}})
     with pytest.raises(pydantic.ValidationError):
         await store.append(bad_payload, "bad-2")
-    # dict payloads are coerced to an empty BaseModel by EventDraft validation
-    # (port issue); the store must refuse rather than drop data silently.
-    coerced = EventDraft(**{**run_started().model_dump(), "payload": {"goal_id": "x"}})
-    with pytest.raises(ValueError, match="bare BaseModel"):
-        await store.append(coerced, "bad-coerced")
+    # dict payloads now survive EventDraft (ports fix) and are validated by
+    # the RuntimeEvent union: an incomplete dict payload is rejected.
+    partial = EventDraft(**{**run_started().model_dump(), "payload": {"goal_id": "x"}})
+    assert partial.payload == {"goal_id": "x"}
+    with pytest.raises(pydantic.ValidationError):
+        await store.append(partial, "bad-partial")
     assert await store.latest_sequence("run-1") == 0
     # model payloads of the wrong type are also rejected by the discriminator
     mismatched = run_started().model_copy(
