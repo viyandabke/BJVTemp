@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XMYGW6T81W2E0RDZPBH5Q8",
+  "strategy": "manual-commit",
+  "branch": "core-events",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "engine/events/sqlite_store.py",
+    "engine/events/store.py",
+    "tests/events/test_event_store.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 297,
+    "cache_read_tokens": 144858,
+    "output_tokens": 1256,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 22,
+      "cache_creation_tokens": 24310,
+      "cache_read_tokens": 632927,
+      "output_tokens": 17386,
+      "api_call_count": 11
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 54,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 22,
+      "credentialed_uri": 0,
+      "entropy": 32,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
