@@ -1,0 +1,56 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XRZKN99ETC4381EE71XJH6",
+  "strategy": "manual-commit",
+  "branch": "frontend/mockups",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "docs/frontend/mockups/01-goal-orbit.png",
+    "docs/frontend/mockups/01-goal-orbit.svg",
+    "docs/frontend/mockups/01-homepage.png",
+    "docs/frontend/mockups/01-homepage.svg",
+    "docs/frontend/mockups/02-growth.png",
+    "docs/frontend/mockups/02-growth.svg",
+    "docs/frontend/mockups/02-node-anatomy.png",
+    "docs/frontend/mockups/02-node-anatomy.svg",
+    "docs/frontend/mockups/03-discovery-ripple.png",
+    "docs/frontend/mockups/03-discovery-ripple.svg",
+    "docs/frontend/mockups/03-hierarchy.png",
+    "docs/frontend/mockups/03-hierarchy.svg",
+    "docs/frontend/mockups/04-subagent-card.png",
+    "docs/frontend/mockups/04-subagent-card.svg",
+    "docs/frontend/mockups/04-workspace-layout.png",
+    "docs/frontend/mockups/04-workspace-layout.svg",
+    "docs/frontend/mockups/README.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 367737,
+    "cache_read_tokens": 1496268,
+    "output_tokens": 14910,
+    "api_call_count": 10
+  },
+  "redaction": {
+    "replacements": 12961,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 12961,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
