@@ -1,0 +1,9 @@
+can you look into the frontend very briefly and how it aligns with goal of project - i think i want to make it more clear in all the views exactly what is going on / being worked on at the moment
+
+---
+
+[Image #1] i think maybe at the top just have the final goal/scope space be done?
+
+---
+
+can you go ahead and implement that

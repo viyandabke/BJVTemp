@@ -1,0 +1,54 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XYSKXBDF0EN21ZT0R00A51",
+  "session_id": "01a27be3-ffee-7211-91b3-3810a544ed3d",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T22:57:27.971956Z",
+  "branch": "codex/frontend-goal-context",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "apps/web/README.md",
+    "apps/web/app.js",
+    "apps/web/index.html",
+    "apps/web/model.js",
+    "apps/web/model.test.js",
+    "apps/web/style.css",
+    "docs/superpowers/plans/2026-12-15-persistent-goal-context.md",
+    "docs/superpowers/specs/2026-12-15-persistent-goal-context-design.md"
+  ],
+  "agent": "Codex",
+  "model": "gpt-5.6-sol",
+  "turn_id": "744c1dc7004a",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 135844,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 5229340,
+    "output_tokens": 16749,
+    "api_call_count": 55
+  },
+  "session_token_usage": {
+    "input_tokens": 135844,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 5229340,
+    "output_tokens": 16749,
+    "api_call_count": 55
+  },
+  "redaction": {
+    "replacements": 1,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}
