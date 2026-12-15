@@ -121,13 +121,120 @@ Checks run in a fresh `python -I` subprocess with a scrubbed environment
 This is process isolation, **not** a security sandbox; run untrusted agent code in
 a container as well.
 
-## Open items / requests to other owners
+## Still to develop
 
-- **Shared contract:** `BenchmarkCondition` has 3 values; the plan needs
-  `single_agent`, `retrieval_only` and `full_minus_pruning`. Until then
-  `run_benchmark` returns canonical results for B/C/E and `run_experiment`
-  exports every configuration.
-- **Engine:** a live `AgentPolicy` adapter (Claude Code provider) so A–E can be run
-  with real agents and real token/cost accounting under one budget.
-- **Engine / main:** `requirements.txt` lists `httpx2` but tests import `httpx`;
-  `pytest-asyncio` is used but not listed.
+Status as of 2026-12-15 (main `56f7780`). Items are ordered by priority. Each one
+names its owner and the evidence that would count as done. Nothing below has
+been run or measured yet; see [RESULTS.md](RESULTS.md) for what has.
+
+### P0 — needed for the demo claims
+
+1. **Wire `evals.api` into the live orchestrator (evals + engine).**
+   The orchestrator still grades work with `engine/runtime/evaluator_adapter.py`
+   (`InterimKVEvaluator`) against `workloads/kvstore/`, while this package grades
+   `fixtures/workloads/concurrent_kv/`. Two workloads and two verifiers means
+   live runs don't benefit from the anti-cheat checks, the reference-fix control
+   or the scoped verification tested here.
+   - Add an adapter matching the orchestrator's call shape,
+     `evaluate(candidate, workspace)`, that maps `workspace.path` to a
+     `path:` snapshot and calls `evals.api.evaluate`.
+   - Pick one workload. Either port the `kvstore` interface onto the trusted
+     `Backend` and deterministic scheduler, or add a `workloads/kvstore` profile
+     to `checks.py` with the same trusted-harness overwrite the interim adapter does.
+   - Keep the interim adapter's snapshot-drift refusal: re-verify only when HEAD
+     and the tracked files are unchanged.
+   - Done when the orchestrator imports `evals.api`, `tests/runtime` passes with
+     it, and the interim adapter is deleted.
+
+2. **Live fresh-process Cognee recall (evals; credentials from the engine owner).**
+   The code and tests exist (`evals/experiments/fresh_recall.py`, L11, the
+   `memory_load_bearing` gate). They have never run against real Cognee here:
+   the `cognee` package is not installed in this venv, and `.env` has no
+   `COGNEE_SERVICE_URL` or `COGNEE_API_KEY`.
+   - Done when `EVALS_COGNEE_LIVE=1 python -m evals gates` reports PASS for both
+     `cognee_fresh_process_recall` and `memory_load_bearing`, and the two
+     fresh-phase artifacts are recorded in RESULTS.md.
+   - The probe's `cognee.add/cognify/search` signatures in
+     `evals/cognee_probe.py` are unverified; align them with the engine's
+     `CogneeMemory` (Cognee Cloud client) or delete the probe in favor of
+     `fresh_recall.py`.
+
+3. **Live agent policy for A–E (engine + evals).**
+   The seeded experiment's workers are scripted (`synthetic_policy`), so its
+   savings are partly by construction and token/cost fields are `null`.
+   - Pull the strategy-choice logic in `seeded.Runner._choose`/`_eligible` out
+     into a policy interface (`choose(worker, remaining, context) -> Strategy | None`).
+   - Implement a live policy on `engine.agents.claude_code`: the agent gets its
+     task, its recalled or pushed context, and writes a candidate into a worktree,
+     which is then evaluated with `path:` snapshots.
+   - Record per-agent input/output tokens and cost, plus controller, memory and
+     verifier calls, under one token budget for every configuration.
+   - Done when one matched B-vs-E pair runs with real agents and the export has
+     non-null tokens and cost. Label the result preliminary (n=1).
+
+4. **AsynCodeBench with our runtime (evals; needs the engine runtime and a budget).**
+   The harness, dry run, dependency loading and ADPR/DRS recomputation work.
+   The only run so far used the benchmark's no-code diagnostic agent.
+   - Write `asyncodebench_agent.py:SwarmAgentAdapter(agents.AgentAdapter)`
+     whose `execute(request)` hands the assignment (`instruction`,
+     `writable_paths`, `dependency_annotations`) to our runtime and returns
+     tokens, cost and events. The harness keeps protocol, checkers and grading.
+   - Run cachetools with `async_private` as the baseline (B, the official
+     OpenHands adapter) and as the full system (E, our adapter), same model and budget.
+   - Record ADPR, DRS, elapsed time and tokens at each checker transition with
+     `parse_run`, and check `metrics_agree_with_official`.
+   - Done when two credible matched runs are recorded. The plan's rule: two credible
+     runs beat ten superficial integrations.
+
+5. **Event-log export for the frontend (evals; schema from the facilitator).**
+   Experiment runs export plan-format JSON but not canonical `RuntimeEvent`s.
+   Emit `evaluation.completed`, `discovery.learned`, `constraint.verified`,
+   `impact.analyzed`, `agent.paused` and `agent.replanned` through the event
+   models with `synthetic: false`, so the workspace can replay a real evaluator-driven run.
+   Done when an export loads with `engine.events.load_event_fixture` and
+   renders in `/runs/{id}/graph`.
+
+### P1
+
+6. **Retrieval-only and broadcast with real memory.** C and D currently run on the
+   engine's `FakeMemory` (labeled degraded, one process). Pass `CogneeMemory`
+   into `ExperimentConfig.memory`, and record recall latency, relevance and
+   indexing delay (about 15 s for a fresh write).
+7. **Oracle relevance baseline.** Plan §4's optional configuration: deliver each
+   discovery to exactly the workers the oracle marks affected. That gives an
+   upper bound for targeted propagation.
+8. **Semantic redundancy.** Only exact redundancy (the same failed snapshot
+   re-evaluated) is measured. Add reviewed semantic matches as a separate column.
+   Never merge it into the exact count.
+9. **Positive and complementary discoveries in the verifier.** `verify_constraint`
+   handles negative discoveries only. Positive discoveries are currently accepted
+   on a passing evaluation alone. Add explicit verification, and a fusion check:
+   a merged candidate must be re-evaluated, and two independent passes must not
+   be assumed to compose.
+10. **Goal changes.** Version the goal mid-run and confirm that affected candidates
+    are re-evaluated, while historical evaluations stay valid under their own goal version.
+11. **One SWE-bench Verified or GSO task**, pinned subset and official harness.
+    Never report it as a leaderboard score.
+
+### P2
+
+12. ChainSWE issue chain with restart and recall at each boundary (no leakage of
+    future solutions); Terminal-Bench (pinned version); SWE-bench Pro V2 and Live.
+13. Repeated, non-deterministic trials. The seeded experiment's trials are
+    identical by design; real-agent runs need several trials per configuration
+    with variance reported.
+14. Container sandbox for candidate execution. Process isolation with a scrubbed
+    environment is not a security sandbox.
+15. Snyk SAST and dependency scans of `evals/` and `fixtures/workloads/`, with
+    sanitized summaries under `docs/security/`.
+
+### Requests to other owners
+
+- **Shared contract (facilitator):** `BenchmarkCondition` has 3 values; the plan needs
+  `single_agent`, `retrieval_only`, `full_minus_pruning` (and later `oracle_relevance`).
+  Until then `run_benchmark` returns canonical results for B/C/E only and
+  `run_experiment` exports every configuration.
+- **Engine:** the evaluator call-shape decision for item 1, Cognee credentials for item 2,
+  and the agent policy interface for item 3.
+- **Main:** `requirements.txt` lists `httpx2` but tests import `httpx`; `pytest-asyncio`
+  is used but not listed. A fresh checkout fails test collection until both are added.
