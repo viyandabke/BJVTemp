@@ -1,0 +1,23 @@
+Task: draft the submission claims list for BJVTemp (docs only, no code changes). Finish by 14:25 PST. Run date first and take every timestamp you write from date, never estimate.
+
+Where to work: create a worktree from branch core (currently 31a14b2) on a new branch core-claims. Use Python at /Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core/.venv/bin/python. Don't push. The core lead will merge your branch.
+
+Read first: docs/DIRECTION.md (especially "Truth rules" and "Evaluation claim"), docs/coordination/NEXT_PHASE.md ("Pitch wording"), docs/coordination/LEAD_HANDOFF_1330.md, docs/coordination/STATUS.md, and docs/coordination/DECISIONS.md.
+
+You own only: new files under docs/submission/. Don't edit anything else, including other docs. Write down inconsistencies you find; don't fix them.
+
+Deliverables:
+1. docs/submission/CLAIMS.md: a table with one row per claim and the columns claim | evidence (a run id with the event types/sequence numbers that show it, or a test path::name) | how you verified it (the command you ran) | status (verified / unverified / remove).
+   - Cover at least: predicate registry; multi-predicate evaluator; D-018 FAIL semantics; frontier mode (propose → queue → bounded run → prune before start); pre-flight re-verification of recalled Cognee discoveries; Cognee persistence across a fresh process; reactive pause/replan; fallback with --no-memory; "agents never see the answer key" (check the seed ignore list in the orchestrator); synthetic=false on live runs; the event API endpoints listed in CLAUDE.md.
+   - Check run evidence read-only in the SQLite event DBs under /Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core/artifacts/ (for example frontier-smoke/events.sqlite). Look at the schema first, and open the DBs with ?mode=ro. Runs to check: run-c01aaddcdae7, run-7d5aa09d66db, run-a2dcbf055915, run-ef5b1835e756, run-a41cbc905fa8. If a run isn't in any DB you can find, mark it unverified. Don't guess.
+   - For test evidence, run only the named tests with pytest. A full pytest -q is fine too.
+2. docs/submission/DISCLOSURES.md: the honest caveats. These are: the single-lock-batch-fix precision issue (a strategy that repairs a predicate was pruned for it), proposal-agent tokens not being recorded, cost_usd being an API-price estimate and not a charge (agents run on a claude.ai login), single runs being preliminary, the trap in the workload being deliberate and disclosed, the stretch items not being built (accelerate, compose, MAP-Elites), and fixtures being synthetic. Add anything else you find.
+3. docs/submission/DRAFT.md: a short submission write-up (under 400 words) that uses the pitch wording from NEXT_PHASE.md and only claims marked verified.
+
+Hard rules: do not start any agent runs, demo runs, benchmarks or scripts/demo_*.py. Don't claim tokens saved, formal soundness or MAP-Elites. Never read or print .env. Don't invent run ids, numbers or times.
+
+When you're done: commit to core-claims with a body that has Decision: and Verified: lines. Then report the branch, the commit and any claims you marked unverified or remove. from my claude ! lmk if anything doesn't make sense or isn't aligned
+
+---
+
+can you look into the frontend and other stuff to align it
