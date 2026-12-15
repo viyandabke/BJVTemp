@@ -3,10 +3,16 @@ import { esc, teamColour, GOAL_GREEN } from "./ui.js";
 import { createMapView } from "./view-map.js";
 import { createBoardView } from "./view-board.js";
 import { createBetsView } from "./view-bets.js";
+import { createSearchView } from "./view-search.js";
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = { map: createMapView, board: createBoardView, bets: createBetsView };
+const VIEWS = { search: createSearchView, map: createMapView, board: createBoardView, bets: createBetsView };
 const SAMPLE_URL = "samples/frontier-test-harness.jsonl";
+const DEMOS = {
+  "demo-reroute": "samples/walkthrough-live-contradiction.jsonl",
+  "demo-recall": "samples/walkthrough-fresh-recall.jsonl",
+  "demo-swarm": "samples/walkthrough-swarm-scale.jsonl",
+};
 const params = new URLSearchParams(location.search);
 
 const app = {
@@ -76,6 +82,27 @@ function evidenceText(s) {
   return s.length > 160 ? `${s.slice(0, 159)}…` : s;
 }
 
+// Everything that happened to one agent, in order: its own session as the runtime saw it.
+function touches(e, c) {
+  const p = e.payload ?? {};
+  if (p.candidate_id === c.id || p.new_candidate_id === c.id || p.prior_candidate_id === c.id || p.destination_candidate_id === c.id) return true;
+  if ((p.candidate_ids ?? []).includes(c.id) || (p.direct_candidate_ids ?? []).includes(c.id) || (p.downstream_candidate_ids ?? []).includes(c.id)) return true;
+  if (p.query_ref === `query:${c.id}`) return true;
+  if (e.type === "discovery.learned" && c.agent && p.discovery?.discovered_by?.id === c.agent && app.final.discoveries.get(p.discovery.id)?.finder === c.id) return true;
+  return false;
+}
+function sessionHtml(c, state) {
+  const t0 = Date.parse(app.events[0]?.timestamp ?? 0);
+  const rows = app.events.slice(0, app.cursor).filter((e) => touches(e, c)).map((e) => {
+    const s = Math.max(0, Math.round((Date.parse(e.timestamp) - t0) / 1000));
+    const ts = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    const cls = e.type === "agent.output" ? "out" : M.KEY_EVENTS.has(e.type) ? "key" : "";
+    const text = e.type === "agent.output" ? plain(state, e.payload?.redacted_preview ?? "") : M.describe(e, app.final);
+    return `<li class="${cls}"><span>${ts}</span><span>${esc(text)}</span></li>`;
+  });
+  return rows.length ? `<div class="session"><h4>Session</h4><ol>${rows.join("")}</ol></div>` : "";
+}
+
 function cardHtml(sel, state) {
   if (sel.kind === "work") {
     const c = state.candidates.get(sel.id); if (!c) return null;
@@ -98,7 +125,7 @@ function cardHtml(sel, state) {
       row("Replaced by", kids.length ? esc(kids.join(", ")) : null) +
       row("Subagent", a ? esc(`${a.model ?? "model unknown"}${a.provider ? ` via ${a.provider}` : ""}`) : (M.neverStarted(c) ? "None. No subagent was ever started for it." : "Not started yet")) +
       row("Latest output", c.lastOutput ? esc(plain(state, c.lastOutput)) : null) +
-      row("ID", `<code>${esc(c.id)}</code>`) + "</dl>" +
+      row("ID", `<code>${esc(c.id)}</code>`) + "</dl>" + sessionHtml(c, state) +
       (app.kind === "live" && a ? `<button type="button" data-action="pause-agent" data-id="${esc(a.id)}"${canPause ? "" : " disabled"}>Pause this subagent</button>` : "");
   }
   if (sel.kind === "finding") {
@@ -121,6 +148,12 @@ function cardHtml(sel, state) {
     return `<h3>${esc(M.teamName(sel.id))}</h3><p class="sub">Team</p><dl>` +
       row("Work", items.length ? `<ul>${items.map((c) => `<li>${esc(M.workLabel(c))}: ${esc(M.stateWord(state, c).toLowerCase())}</li>`).join("")}</ul>` : "Nothing proposed yet") + "</dl>";
   }
+  if (sel.kind === "suggestion") {
+    const sg = M.suggestions(state).find((x) => x.id === sel.id); if (!sg) return null;
+    return `<h3>${esc(sg.kind === "test" ? "Suggested test" : "Possible pathway")}</h3><p class="sub">${esc(sg.title)}</p><dl>` +
+      row("Why", esc(sg.detail)) + row("Team", sg.team ? esc(M.teamName(sg.team)) : "Any") + "</dl>" +
+      `<button type="button" data-action="adopt" data-text="${esc(sg.title)}">Send as a prompt</button>`;
+  }
   if (sel.kind === "goal") {
     const t = M.tally(state);
     const hits = state.recalls.filter((r) => r.ids.length).length;
@@ -142,7 +175,7 @@ function drawCard(state) {
   if (!markup) { card.hidden = true; stage.classList.remove("docked"); app.view.setLead(null); return; }
   card.innerHTML = (app.pinned ? '<button type="button" class="close" data-action="close" aria-label="Close">×</button>' : "") + markup;
   card.hidden = false;
-  if (app.viewName !== "map") { stage.classList.add("docked"); card.style.left = ""; card.style.right = "14px"; card.style.top = "14px"; return; }
+  if (app.viewName !== "map") { stage.classList.toggle("docked", app.viewName !== "search"); card.style.left = ""; card.style.right = "14px"; card.style.top = "14px"; return; }
   stage.classList.remove("docked");
   const anchor = app.view.anchorOf(sel);
   const sw = stage.clientWidth, sh = stage.clientHeight, scale = sw / app.view.width;
@@ -154,19 +187,77 @@ function drawCard(state) {
   app.view.setLead(anchor ? { sel, x: (right ? left : left + cw) / scale, y: (top + 60) / scale } : null);
 }
 
+// ---------- agent navigator: team > agent ----------
+function agentList(state) {
+  return state.teams.flatMap((t) => [...state.candidates.values()].filter((c) => c.team === t).sort((a, b) => a.order - b.order));
+}
+function lookDot(state, c) {
+  const l = M.look(state, c);
+  return M.neverStarted(c) ? "never" : l;
+}
+function drawAgentBar(state) {
+  const sel = app.pinned;
+  const crumb = $("agent-pick").querySelector(".crumb");
+  if (sel?.kind === "work" && state.candidates.has(sel.id)) {
+    const c = state.candidates.get(sel.id); const a = c.agent && state.agents.get(c.agent);
+    crumb.innerHTML = `<span class="dim">${esc(M.teamName(c.team))} ›</span> <b>${esc(M.workLabel(c))}</b>${a?.model ? ` <span class="dim">· ${esc(a.model)}</span>` : ""}`;
+  } else if (sel?.kind === "team") crumb.innerHTML = `<b>${esc(M.teamName(sel.id))}</b> <span class="dim">· whole team</span>`;
+  else crumb.textContent = "All agents";
+  const list = agentList(state);
+  $("agent-prev").disabled = $("agent-next").disabled = list.length === 0;
+  $("agent-hint").hidden = Boolean(sel);
+  if (!$("agent-menu").hidden) drawAgentMenu(state);
+}
+function drawAgentMenu(state) {
+  const sel = app.pinned;
+  const html = state.teams.map((t) => {
+    const items = [...state.candidates.values()].filter((c) => c.team === t).sort((a, b) => a.order - b.order);
+    const running = items.filter((c) => M.look(state, c) === "working").length;
+    const col = teamColour(state, t);
+    return `<li class="team${sel?.kind === "team" && sel.id === t ? " on" : ""}"><button type="button" data-pick="team" data-id="${esc(t)}">` +
+      `<span class="dot" style="background:${col.dot}"></span><b>${esc(M.teamName(t))}</b><small>${items.length} agent${items.length === 1 ? "" : "s"}${running ? ` · ${running} running` : ""}</small></button>` +
+      `<ul>${items.map((c) => {
+        const a = c.agent && state.agents.get(c.agent);
+        const indent = c.parents.some((p) => state.candidates.get(p)?.team === t) ? " child" : "";
+        return `<li class="agent${indent}${sel?.kind === "work" && sel.id === c.id ? " on" : ""}"><button type="button" data-pick="work" data-id="${esc(c.id)}">` +
+          `<span class="st ${lookDot(state, c)}" style="--team-dark:${col.dark};--team:${col.fill}"></span><span class="nm">${esc(M.workLabel(c))}</span>` +
+          `<small>${esc(M.stateWord(state, c))}${a?.model ? ` · ${esc(a.model.replace(/^claude-/, ""))}` : ""}</small></button></li>`;
+      }).join("")}</ul></li>`;
+  }).join("");
+  $("agent-menu").innerHTML = `<button type="button" class="all" data-pick="none">All agents</button><ul class="tree">${html}</ul>`;
+}
+function stepAgent(dir) {
+  const state = M.reduce(app.events.slice(0, app.cursor));
+  const list = agentList(state); if (!list.length) return;
+  const i = app.pinned?.kind === "work" ? list.findIndex((c) => c.id === app.pinned.id) : -1;
+  const next = list[(i + dir + list.length) % list.length];
+  app.pinned = { kind: "work", id: next.id }; render();
+}
+
 // ---------- the rest of the page ----------
 function drawKey(state) {
   const teams = state.teams.map((t) => `<li>${esc(M.teamName(t))}<span class="dot" style="background:${teamColour(state, t).dot}"></span></li>`).join("");
   const sw = (style) => `<span class="sw" style="${style}"></span>`;
   const blue = teamColour(state, state.teams[1] ?? state.teams[0]);
   const rows = {
-    map: `<li>Goal<span class="dot" style="background:${GOAL_GREEN.dot}"></span></li>${teams}
-      <li><span>Planned, not started</span>${sw(`border:2.5px dashed ${blue.dark}`)}</li>
-      <li><span>Subagent working<span class="note">grows as it gets further</span></span>${sw(`background:${blue.dark}`)}</li>
+    search: `${teams}
+      <li><span>Proposed, waiting in the queue</span>${sw("border:2.5px dashed #111;background:#fbfbfb")}</li>
+      <li><span>Subagent working<span class="note">bar moves while it runs</span></span>${sw(`background:${blue.fill};border:2.5px solid ${blue.dark}`)}</li>
       <li><span>Passed checks</span>${sw(`background:${blue.dark};outline:3px solid #111;outline-offset:-3px`)}</li>
-      <li><span>Stopped<span class="note">dashed edge: no subagent ever started</span></span>${sw(`background:repeating-linear-gradient(45deg,${blue.dark} 0 4px,${blue.fill} 4px 8px)`)}</li>
-      <li><span>Finding: a plan's assumption is false</span><span class="gem" style="background:#111"></span></li>
-      <li><span>Line: work the finding hit</span><span class="ln"></span></li>`,
+      <li><span>Paused or failed</span>${sw(`background:repeating-linear-gradient(45deg,#fff 0 4px,${blue.fill} 4px 8px);border:2.5px solid ${blue.dark}`)}</li>
+      <li><span>Pruned before start<span class="note">collapses; no subagent ever ran</span></span>${sw("border:2px dashed #999;background:#f3f3f3")}</li>
+      <li><span>Verified finding</span><span class="gem" style="background:#111"></span></li>
+      <li><span>Finding hits work<span class="note">red: refuted · amber: reassess · purple: delivered</span></span><span class="ln" style="border-top:2.5px dashed #c42b1c"></span></li>
+      <li><span>Lineage (replan)</span><span class="ln" style="border-color:#555"></span></li>`,
+    map: `<li>Goal<span class="dot" style="background:${GOAL_GREEN.dot}"></span></li>${teams}
+      <li><span>Proposed, floating<span class="note">an agent pulls it into its team</span></span><span class="dot" style="background:#fff;border:2px dashed ${blue.dark}"></span></li>
+      <li><span>Agent working<span class="note">grows as it gets further</span></span><span class="dot" style="background:${blue.dark};box-shadow:0 0 0 3px ${blue.fill}"></span></li>
+      <li><span>Passed checks</span><span class="dot" style="background:${blue.dark};border:2px solid #111"></span></li>
+      <li><span>Paused or failed</span><span class="dot" style="background:repeating-linear-gradient(45deg,${blue.dark} 0 3px,#fff 3px 6px)"></span></li>
+      <li><span>Verified finding<span class="note">pruned work pops out of the space</span></span><span class="gem" style="background:#111"></span></li>
+      <li><span>Recalled from memory</span><span class="gem" style="background:#6a35c2;border-color:#6a35c2"></span></li>
+      <li><span>Suggested test or pathway<span class="note">click to send it as a prompt</span></span><span class="dot" style="background:#fff;border:2px dashed #18a62b"></span></li>`,
+
     board: `${teams}<li><span>Columns are teams. Cards move down as work moves on.</span></li>
       <li><span>Planned</span>${sw("border:2.5px dashed #111;background:#fff")}</li>
       <li><span>Stopped</span>${sw("background:repeating-linear-gradient(45deg,#333 0 4px,#999 4px 8px)")}</li>
@@ -261,7 +352,7 @@ function withFlip(fn) {
 function render() {
   const state = M.reduce(app.events.slice(0, app.cursor));
   withFlip(() => app.view.update(state, focusFor(state)));
-  drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state);
+  drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state); drawAgentBar(state);
   if (app.unknown.size) setConn(`Unknown event types: ${[...app.unknown].join(", ")}`, "error");
 }
 
@@ -313,6 +404,20 @@ async function openSample() {
   } catch (err) { setConn(`Could not load the sample: ${err.message}`, "error"); }
 }
 
+async function openDemo(name) {
+  reset("demo", name);
+  setConn("Loading…");
+  try {
+    const text = await (await fetch(DEMOS[name])).text();
+    app.following = false;
+    addEvents(text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)));
+    setConn(`${app.final.runId} · ${app.events.length} events`, "live");
+    if (params.get("at")) { startAt(); return; }
+    app.cursor = 0; render();
+    if (params.get("autoplay") !== "0") setTimeout(() => { if (!app.timer && app.cursor === 0) $("play").click(); }, 700);
+  } catch (err) { setConn(`Could not load: ${err.message}`, "error"); }
+}
+
 async function openRun(runId) {
   reset(runId === "fixture" ? "fixture" : "live", runId);
   setConn(`Opening ${runId}…`);
@@ -344,7 +449,8 @@ async function openRun(runId) {
 function openFromForm() {
   app.api = $("api").value.trim().replace(/\/+$/, "");
   const choice = $("run-pick").value;
-  if (choice === "sample") openSample();
+  if (DEMOS[choice]) openDemo(choice);
+  else if (choice === "sample") openSample();
   else if (choice === "fixture") openRun("fixture");
   else if ($("run").value.trim()) openRun($("run").value.trim());
   else { $("run").focus(); setConn("Type a run ID first", "error"); }
@@ -354,9 +460,15 @@ function openFromForm() {
 function stopPlay() { clearTimeout(app.timer); app.timer = null; }
 function step() {
   if (app.cursor >= app.events.length) { stopPlay(); app.following = app.kind === "live"; render(); return; }
-  app.cursor += 1; render();
+  const key = (e) => e && M.KEY_EVENTS.has(e.type) && !(e.type === "memory.recalled" && !(e.payload?.discovery_ids ?? []).length);
+  // Big swarms: move several ordinary events per frame, but always stop on a key event.
+  const chunk = app.events.length > 400 ? Math.ceil(app.events.length / 160) : 1;
+  let moved = 0;
+  do { app.cursor += 1; moved += 1; } while (moved < chunk && app.cursor < app.events.length && !key(app.events[app.cursor - 1]) && !key(app.events[app.cursor]));
+  render();
   const prev = app.events[app.cursor - 1], next = app.events[app.cursor];
-  const wait = M.KEY_EVENTS.has(prev?.type) ? 1500 : next && M.KEY_EVENTS.has(next.type) ? 700 : 340;
+  if (chunk > 1 && !key(prev)) { app.timer = setTimeout(step, (key(next) ? 500 : 220) / app.speed); return; }
+  const wait = key(prev) ? 1400 : key(next) ? 600 : prev?.type === "agent.output" ? 520 : 260;
   app.timer = setTimeout(step, wait / app.speed);
 }
 
@@ -378,7 +490,7 @@ $("latest").addEventListener("click", () => { stopPlay(); app.cursor = app.event
 $("log").addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; stopPlay(); app.cursor = Number(li.dataset.i) + 1; app.following = false; render(); });
 
 $("view").addEventListener("mouseover", (e) => {
-  const sel = pick(e.target); const next = sel?.kind === "goal" ? null : sel;
+  const sel = pick(e.target); const next = sel?.kind === "goal" || app.viewName === "map" ? null : sel;
   if (!same(next, app.hover)) { app.hover = next; if (!app.pinned) render(); }
 });
 $("view").addEventListener("mouseleave", () => { if (app.hover) { app.hover = null; if (!app.pinned) render(); } });
@@ -386,6 +498,7 @@ $("view").addEventListener("click", (e) => { const sel = pick(e.target); app.pin
 $("card").addEventListener("click", async (e) => {
   const action = e.target.dataset?.action;
   if (action === "close") { app.pinned = null; render(); }
+  if (action === "adopt") { $("prompt-text").value = e.target.dataset.text; $("prompt-text").focus(); }
   if (action === "pause-agent") {
     e.target.disabled = true;
     try { await post(`/agents/${encodeURIComponent(e.target.dataset.id)}/pause`, { reason: "Paused from the goal map" }); setCtl("Pause requested."); }
@@ -406,21 +519,45 @@ $("start-form").addEventListener("submit", async (e) => {
     setCtl(`Started ${res.run_id}.`); $("run-pick").value = "live"; $("run").hidden = false; $("run").value = res.run_id; openRun(res.run_id);
   } catch (err) { setCtl(err.message.startsWith("503") ? "The runtime has no run controller attached, so it cannot start runs. Start it with scripts/demo_run.py." : err.message, true); }
 });
+$("agent-pick").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const menu = $("agent-menu"); menu.hidden = !menu.hidden;
+  $("agent-pick").setAttribute("aria-expanded", String(!menu.hidden));
+  if (!menu.hidden) drawAgentMenu(M.reduce(app.events.slice(0, app.cursor)));
+});
+$("agent-menu").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pick]"); if (!b) return;
+  app.pinned = b.dataset.pick === "none" ? null : { kind: b.dataset.pick, id: b.dataset.id };
+  $("agent-menu").hidden = true; render();
+});
+document.addEventListener("click", (e) => { if (!e.target.closest("#agentbar")) $("agent-menu").hidden = true; });
+$("prompt-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("prompt-text").value.trim(); if (!text) return;
+  if (app.kind !== "live") { $("prompt-status").textContent = "Connect to a live runtime to send this. Prompts start a new swarm in the same project memory."; return; }
+  $("prompt-status").textContent = "Sending…";
+  try { const res = await post("/runs", { objective: text }); $("prompt-status").textContent = `Started ${res.run_id}.`; $("prompt-text").value = ""; openRun(res.run_id); }
+  catch (err) { $("prompt-status").textContent = err.message.startsWith("503") ? "The runtime has no run controller attached." : err.message; }
+});
+$("agent-prev").addEventListener("click", () => stepAgent(-1));
+$("agent-next").addEventListener("click", () => stepAgent(1));
 window.addEventListener("resize", () => drawCard(M.reduce(app.events.slice(0, app.cursor))));
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select")) return;
   if (e.key === " ") { e.preventDefault(); $("play").click(); }
   if (e.key === "ArrowRight" && app.cursor < app.events.length) { stopPlay(); app.cursor += 1; render(); }
   if (e.key === "ArrowLeft" && app.cursor > 0) { stopPlay(); app.cursor -= 1; app.following = false; render(); }
-  if (e.key === "Escape") { app.pinned = null; render(); }
+  if (e.key === "Escape") { app.pinned = null; $("agent-menu").hidden = true; render(); }
+  if (e.key === "]" ) stepAgent(1);
+  if (e.key === "[") stepAgent(-1);
 });
 
 // ---------- start ----------
 $("api").value = params.get("api") ?? "http://127.0.0.1:8000";
 app.api = $("api").value;
-const firstRun = params.get("run") ?? "sample";
-$("run-pick").value = firstRun === "sample" || firstRun === "fixture" ? firstRun : "live";
+const firstRun = params.get("run") ?? "demo-reroute";
+$("run-pick").value = firstRun === "sample" || firstRun === "fixture" || DEMOS[firstRun] ? firstRun : "live";
 $("run").hidden = $("run-pick").value !== "live";
 if ($("run-pick").value === "live") $("run").value = firstRun;
-setView(params.get("view") ?? localStorage.getItem("goalmap.view") ?? "map");
+setView(params.get("view") ?? "map");
 openFromForm();
