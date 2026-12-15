@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_01TRjrYQE23Wk14PvXwSnn2M",
+  "agent_id": "a294dbe7dfe43ca98",
+  "subagent_type": "general-purpose",
+  "task_description": "Core events: SQLite store + SSE",
+  "started_at": "2026-12-15T12:03:16.37591-08:00"
+}
