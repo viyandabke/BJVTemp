@@ -7,6 +7,14 @@ there is no fixture or fake-provider mode here on purpose.
     .venv/bin/python scripts/demo_run.py                 # serve; start runs via POST /runs
     .venv/bin/python scripts/demo_run.py --start         # also start one run on boot
     .venv/bin/python scripts/demo_run.py --start --no-memory   # comparison run without recall
+    .venv/bin/python scripts/demo_run.py --start --mode frontier --teams team-infra,team-performance,team-security
+    .venv/bin/python scripts/demo_run.py --start --mode frontier --proposals workloads/kvstore/example_proposals.json
+
+``--mode frontier``: per-team proposal agents declare strategies and the predicates they rely on;
+candidates are queued and a bounded scheduler leases them; verified contradictions prune queued
+candidates before they start. ``--proposals FILE`` replaces ONLY the propose step with a scripted
+file (disclosed in events as "scripted proposals, live execution"); execution, evaluation,
+verification and pruning stay live.
 
 ``--no-memory`` swaps Cognee for ``FakeMemory`` (always ``degraded=True``, recalls
 nothing); events it produces still describe real agent activity, and the memory
@@ -52,10 +60,18 @@ def build_memory(no_memory: bool, artifacts: Path):
     return CogneeMemory.from_env(outbox_path=artifacts / "memory_outbox.sqlite")
 
 
-def build_runtime(artifacts: Path, *, no_memory: bool = False, max_concurrency: int = 3, db: Path | None = None):
+def build_runtime(
+    artifacts: Path,
+    *,
+    no_memory: bool = False,
+    max_concurrency: int = 3,
+    db: Path | None = None,
+    mode: str = "reactive",
+    proposals: Path | None = None,
+):
     """Compose the live runtime. Returns (store, memory, controller)."""
     from engine.runtime.evaluator_adapter import InterimKVEvaluator
-    from engine.runtime.orchestrator import Orchestrator
+    from engine.runtime.orchestrator import Orchestrator, load_proposals
 
     artifacts.mkdir(parents=True, exist_ok=True)
     store = SQLiteEventStore(db or artifacts / "events.sqlite")
@@ -68,6 +84,8 @@ def build_runtime(artifacts: Path, *, no_memory: bool = False, max_concurrency: 
         evaluator=InterimKVEvaluator(timeout_seconds=30),
         artifacts_root=artifacts / "runs",
         max_concurrency=max_concurrency,
+        mode=mode,
+        proposals=load_proposals(proposals) if proposals else None,
     )
     return store, memory, controller
 
@@ -96,18 +114,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--teams", default="team-infra,team-performance")
     p.add_argument("--project", default="local-project")
     p.add_argument("--no-memory", action="store_true")
-    p.add_argument("--max-concurrency", type=int, default=3)
+    p.add_argument("--max-concurrency", type=int, default=None, help="default 3 (reactive) / 2 (frontier)")
+    p.add_argument("--mode", choices=["reactive", "frontier"], default="reactive")
+    p.add_argument("--proposals", type=Path, default=None, help="frontier only: scripted proposals file")
     p.add_argument("--turn-limit", type=int, default=6)
     p.add_argument("--wall-clock", type=float, default=240.0, help="per-agent seconds")
     p.add_argument("--usd-limit", type=float, default=0.50, help="per-agent USD")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.proposals and args.mode != "frontier":
+        p.error("--proposals requires --mode frontier")
+    if args.max_concurrency is None:
+        args.max_concurrency = 2 if args.mode == "frontier" else 3
+    return args
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     store, memory, controller = build_runtime(
-        args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db
+        args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db,
+        mode=args.mode, proposals=args.proposals,
     )
     app = create_app(store=store, controller=controller)
 

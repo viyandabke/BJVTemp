@@ -233,6 +233,8 @@ class AgentRunRequest(PortModel):
     env_allowlist: list[str] = Field(default_factory=lambda: ["PATH", "HOME", "LANG"])
     result_relpath: str = ".swarm/result.json"
     """The agent is instructed to write its structured result JSON here."""
+    result_instructions: str | None = None
+    """Replaces the default result-schema section (e.g. proposal agents write strategies)."""
 
 
 class AgentHandle(PortModel):

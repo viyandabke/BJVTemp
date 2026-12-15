@@ -91,6 +91,16 @@ def build_prompt(request: AgentRunRequest) -> str:
         "before finishing, and fix failures you introduced."
     )
 
+    if request.result_instructions:
+        sections.append(
+            "## REQUIRED final step\n"
+            f"Before you finish, write a JSON object to `{request.result_relpath}` "
+            "(relative to the current directory; create parent directories if needed). "
+            f"{request.result_instructions.strip()}\n"
+            "The file must contain valid JSON only."
+        )
+        return "\n\n".join(sections) + "\n"
+
     sections.append(
         "## REQUIRED final step\n"
         f"Before you finish, write a JSON object to `{request.result_relpath}` "
