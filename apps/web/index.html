@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sticky-top">
+<header class="top">
+  <h1>Goal map</h1>
+  <nav class="views" aria-label="Choose a view">
+    <button type="button" data-view="map">Map</button>
+    <button type="button" data-view="board">Team board</button>
+    <button type="button" data-view="bets">Assumptions</button>
+  </nav>
+  <form id="open-form" class="run-form">
+    <select id="run-pick" aria-label="Which run">
+      <option value="sample">Sample: frontier run, fake agents</option>
+      <option value="fixture">Fixture: reactive run, synthetic</option>
+      <option value="live">Live run by ID</option>
+    </select>
+    <input id="run" placeholder="run ID, e.g. run-c01aaddcdae7" spellcheck="false" aria-label="Run ID">
+    <button type="submit">Open</button>
+  </form>
+  <span id="conn" class="pill">Not connected</span>
+</header>
+<div id="banner" hidden></div>
+</div>
+
+<main>
+  <aside class="left">
+    <section class="box">
+      <h2>KEY</h2>
+      <ul id="key-rows" class="key"></ul>
+    </section>
+    <section class="box">
+      <h2>SO FAR</h2>
+      <div id="story"></div>
+    </section>
+    <section class="box">
+      <h2>CONTROLS</h2>
+      <button id="pause-run" type="button" disabled>Pause the whole run</button>
+      <details>
+        <summary>Start a new run</summary>
+        <form id="start-form">
+          <label>Objective <textarea id="objective" rows="3" placeholder="What should the teams build?"></textarea></label>
+          <button type="submit">Start run</button>
+        </form>
+      </details>
+      <details>
+        <summary>Server</summary>
+        <label>Runtime API <input id="api" spellcheck="false"></label>
+      </details>
+      <p id="ctl-status" class="status"></p>
+    </section>
+  </aside>
+
+  <div class="center">
+    <p id="caption" class="caption"><span class="step"></span><span class="text">Open a run to see what the teams are doing.</span></p>
+    <div id="stage">
+      <div id="view"></div>
+      <button id="how" type="button" aria-expanded="false">How is this drawn?</button>
+      <div id="how-panel" hidden></div>
+      <section id="findings" hidden>
+        <button type="button" class="fh" data-action="toggle-findings" aria-expanded="true"><span class="gem"></span>Findings <span class="count"></span><span class="chev">▾</span></button>
+        <ol class="frows"></ol>
+      </section>
+      <div id="card" hidden></div>
+    </div>
+    <div id="timeline">
+      <button id="play" type="button" disabled>Play</button>
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.5">Slow</option>
+        <option value="1" selected>Normal</option>
+        <option value="2.5">Fast</option>
+      </select>
+      <div id="track"><div id="ticks"></div><div id="head"></div><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Step"></div>
+      <span id="step-label">0 / 0</span>
+      <button id="latest" type="button" disabled>Latest</button>
+    </div>
+    <section id="log-wrap">
+      <h2>What happened</h2>
+      <ol id="log"></ol>
+    </section>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

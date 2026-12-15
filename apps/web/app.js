@@ -1,0 +1,546 @@
+import * as M from "./model.js";
+import { esc, teamColour, colourFor, GOAL_GREEN } from "./ui.js";
+import { createMapView } from "./view-map.js";
+import { createBoardView } from "./view-board.js";
+import { createBetsView } from "./view-bets.js";
+
+const $ = (id) => document.getElementById(id);
+const VIEWS = { map: createMapView, board: createBoardView, bets: createBetsView };
+const SAMPLE_URL = "samples/frontier-test-harness.jsonl";
+const params = new URLSearchParams(location.search);
+
+const app = {
+  api: "", kind: "none", runId: "", events: [], seen: new Set(), final: M.emptyState(),
+  cursor: 0, following: true, timer: null, speed: 1, hover: null, pinned: null, synthetic: false,
+  unknown: new Set(), controller: false, source: null, viewName: "map", view: null, lastCaption: -2, lastTally: null,
+};
+
+// ---------- events in ----------
+function addEvents(list) {
+  let added = 0;
+  for (const e of list) {
+    if (!e || !e.event_id || app.seen.has(e.event_id)) continue;
+    app.seen.add(e.event_id); app.events.push(e); added += 1;
+    if (!M.KNOWN_TYPES.has(e.type)) app.unknown.add(e.type);
+  }
+  if (!added) return;
+  app.events.sort((a, b) => a.sequence - b.sequence);
+  app.final = M.reduce(app.events);
+  if (app.following) app.cursor = app.events.length;
+  render();
+}
+
+// ---------- selection and focus ----------
+const same = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
+function focusFor(state) {
+  const sel = app.pinned ?? app.hover;
+  const none = { focus: null, dimFindings: null };
+  if (!sel) return none;
+  if (sel.kind === "finding") {
+    const d = state.discoveries.get(sel.id);
+    const focus = new Set(state.links.filter((l) => l.discovery === sel.id).map((l) => l.candidate));
+    if (d?.finder) focus.add(d.finder);
+    return { focus, dimFindings: new Set([sel.id]) };
+  }
+  if (sel.kind === "work") {
+    const c = state.candidates.get(sel.id); if (!c) return none;
+    const focus = new Set([c.id, ...c.parents]);
+    for (const o of state.candidates.values()) if (o.parents.includes(c.id)) focus.add(o.id);
+    const finds = new Set(state.links.filter((l) => l.candidate === c.id).map((l) => l.discovery));
+    for (const d of state.discoveries.values()) if (d.finder === c.id) finds.add(d.id);
+    return { focus, dimFindings: finds };
+  }
+  if (sel.kind === "team") {
+    return { focus: new Set([...state.candidates.values()].filter((c) => c.team === sel.id).map((c) => c.id)), dimFindings: null };
+  }
+  return none;
+}
+
+// ---------- the black card ----------
+const row = (label, value) => (value === null || value === undefined || value === "" ? "" : `<dt>${esc(label)}</dt><dd>${value}</dd>`);
+const plain = (state, text) => {
+  let out = String(text ?? "");
+  for (const c of state.candidates.values()) out = out.split(c.id).join(M.workLabel(c));
+  for (const d of state.discoveries.values()) out = out.split(d.id).join("the finding");
+  return out;
+};
+const RELATION = {
+  pruned: "Stopped before it started", direct_impact: "Its assumption was proved false",
+  downstream_impact: "Depends on work that was hit", replanned: "Led to a new plan", knowledge_transferred: "Was passed this finding",
+};
+function evidenceText(s) {
+  try {
+    const j = JSON.parse(s);
+    if (j && "expected_total" in j) return `Expected a total of ${j.expected_total}, got ${j.actual_total}` + (j.threads ? ` with ${j.threads} threads` : "") + ".";
+  } catch { /* not JSON */ }
+  return s.length > 160 ? `${s.slice(0, 159)}…` : s;
+}
+
+function cardHtml(sel, state) {
+  if (sel.kind === "work") {
+    const c = state.candidates.get(sel.id); if (!c) return null;
+    const a = c.agent && state.agents.get(c.agent);
+    const hits = M.linksByPair(state).filter((l) => l.candidate === c.id)
+      .map((l) => `<li>${esc(RELATION[l.relation] ?? l.relation)}: ${esc(M.findingLabel(state.discoveries.get(l.discovery)))}</li>`);
+    const found = [...state.discoveries.values()].filter((d) => d.finder === c.id).map((d) => `<li>${esc(M.findingLabel(d))}</li>`);
+    const kids = [...state.candidates.values()].filter((o) => o.parents.includes(c.id)).map(M.workLabel);
+    const canPause = app.kind === "live" && app.controller && a && M.look(state, c) === "working";
+    const reason = c.reason && !/^(agent (started|completed)|evaluation completed)$/.test(c.reason) ? plain(state, c.reason) : null;
+    return `<h3>${esc(M.workLabel(c))}</h3><p class="sub">${esc(M.teamName(c.team))} · ${esc(M.stateWord(state, c))}</p><dl>` +
+      row("Size on the map", app.viewName === "map" ? esc(`${Math.round(M.progress(state, c) * 100)}% of the room at its spot, because it is ${M.stateWord(state, c).toLowerCase()}`) : null) +
+      row("Relies on being true", c.assumptions.length ? c.assumptions.map((k) => `<code>${esc(k)}</code>`).join("<br>") : "Nothing the runtime can check") +
+      row("Also assumes", c.hypotheses.length ? `<ul>${c.hypotheses.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : null) +
+      row("What happened to it", hits.length ? `<ul>${hits.join("")}</ul>` : null) +
+      row("Found while working on it", found.length ? `<ul>${found.join("")}</ul>` : null) +
+      row("Why", reason ? esc(reason) : null) +
+      row("Checks", c.outcome ? esc(c.outcome) + (c.metrics ? ` (${esc(Object.entries(c.metrics).map(([k, v]) => `${k} ${v}`).join(", "))})` : "") : null) +
+      row("New plan must respect", c.constraints.length ? esc(c.constraints.join("; ")) : null) +
+      row("Replaces", c.parents.length ? esc(c.parents.map((p) => M.workLabel(state.candidates.get(p))).join(", ")) : null) +
+      row("Replaced by", kids.length ? esc(kids.join(", ")) : null) +
+      row("Subagent", a ? esc(`${a.model ?? "model unknown"}${a.provider ? ` via ${a.provider}` : ""}`) : (M.neverStarted(c) ? "None. No subagent was ever started for it." : "Not started yet")) +
+      row("Latest output", c.lastOutput ? esc(plain(state, c.lastOutput)) : null) +
+      row("ID", `<code>${esc(c.id)}</code>`) + "</dl>" +
+      (app.kind === "live" && a ? `<button type="button" data-action="pause-agent" data-id="${esc(a.id)}"${canPause ? "" : " disabled"}>Pause this subagent</button>` : "");
+  }
+  if (sel.kind === "finding") {
+    const d = state.discoveries.get(sel.id); if (!d) return null;
+    const effect = M.linksByPair(state).filter((l) => l.discovery === d.id)
+      .map((l) => `<li>${esc(M.workLabel(state.candidates.get(l.candidate)))}: ${esc((RELATION[l.relation] ?? l.relation).toLowerCase())}</li>`);
+    const kind = { negative: "Something a plan relied on is false", positive: "Something that helps other work", complementary: "Can be combined with other work" }[d.kind] ?? "";
+    return `<h3>Finding</h3><p class="sub">${esc(kind)}</p><dl>` +
+      row("What was found", esc(d.summary || d.id)) +
+      row("Proves false", d.key ? `<code>${esc(d.key)}</code>` : null) +
+      row("Evidence", d.evidence.length ? `<ul>${d.evidence.map((e) => `<li>${esc(evidenceText(e))}</li>`).join("")}</ul>` : null) +
+      row("Checked", d.verified ? "Yes. Verified by a deterministic check, not by a model." : `Not yet (${esc(d.status)})`) +
+      row("Found while checking", d.finder ? esc(M.workLabel(state.candidates.get(d.finder))) : (d.learned ? null : "An earlier run. This came back from memory.")) +
+      row("Memory", [d.saved ? "Saved to memory" : null, d.recalled ? `Recalled ${d.recalled} time${d.recalled > 1 ? "s" : ""}` : null].filter(Boolean).join(". ") || "Not saved yet") +
+      row("Effect on other work", effect.length ? `<ul>${effect.join("")}</ul>` : "None yet") +
+      row("ID", `<code>${esc(d.id)}</code>`) + "</dl>";
+  }
+  if (sel.kind === "team") {
+    const items = [...state.candidates.values()].filter((c) => c.team === sel.id);
+    const g = app.viewName === "map" && app.view.geometry ? app.view.geometry().teams.find((t) => t.id === sel.id) : null;
+    return `<h3>${esc(M.teamName(sel.id))}</h3><p class="sub">Team</p><dl>` +
+      row("Region size", g ? esc(`${Math.round(g.scale * 100)}% of its full outline, because it has ${g.plans} plan${g.plans === 1 ? "" : "s"}`) : null) +
+      row("Work", items.length ? `<ul>${items.map((c) => `<li>${esc(M.workLabel(c))}: ${esc(M.stateWord(state, c).toLowerCase())}</li>`).join("")}</ul>` : "Nothing proposed yet") + "</dl>";
+  }
+  if (sel.kind === "goal") {
+    const t = M.tally(state);
+    const hits = state.recalls.filter((r) => r.ids.length).length;
+    return `<h3>The goal</h3><p class="sub">${esc(state.goalId ?? "Not started")}${state.goalVersion ? `, version ${state.goalVersion}` : ""}</p><dl>` +
+      row("How this outline is drawn", app.viewName === "map" ? "The smallest outline that wraps every team's region, plus a margin. It grows when a team proposes more plans." : null) +
+      row("Run", `<code>${esc(state.runId ?? "")}</code>`) + row("State", esc(state.status)) +
+      row("Teams", esc(state.teams.map(M.teamName).join(", "))) +
+      row("Work", esc(`${t.total} pieces: ${t.done} passed, ${t.never} stopped before start, ${t.stopped} failed or paused, ${t.working + t.planned} still open`)) +
+      row("Memory lookups", esc(`${state.recalls.length} lookups, ${hits} returned an earlier finding`)) +
+      row("Accepted", state.accepted ? esc(M.workLabel(state.candidates.get(state.accepted))) : null) +
+      row("Summary", state.summary ? esc(plain(state, state.summary)) : null) +
+      row("Entire checkpoints", state.checkpoints.length ? esc(state.checkpoints.map((c) => c.id).join(", ")) : null) + "</dl>";
+  }
+  return null;
+}
+
+function drawCard(state) {
+  const card = $("card"), stage = $("stage"), sel = app.pinned ?? app.hover;
+  const markup = sel && cardHtml(sel, state);
+  if (!markup) { card.hidden = true; stage.classList.remove("docked"); app.view.setLead(null); return; }
+  card.innerHTML = (app.pinned ? '<button type="button" class="close" data-action="close" aria-label="Close">×</button>' : "") + markup;
+  card.hidden = false;
+  card.classList.toggle("follow", !app.pinned);
+  if (!app.pinned) { stage.classList.remove("docked"); placeCard(); return; }
+  if (app.viewName !== "map") { stage.classList.add("docked"); card.style.left = ""; card.style.right = "14px"; card.style.top = "14px"; return; }
+  stage.classList.remove("docked");
+  const anchor = app.view.anchorOf(sel);
+  const sw = stage.clientWidth, sh = stage.clientHeight, scale = sw / app.view.width;
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  const right = !anchor || anchor[0] < app.view.width * 0.6;
+  const left = right ? sw - cw - 14 : 14;
+  const top = Math.max(14, Math.min((anchor ? anchor[1] * scale : 60) - 110, sh - ch - 14));
+  card.style.right = ""; card.style.left = `${left}px`; card.style.top = `${top}px`;
+  app.view.setLead(anchor ? { sel, x: (right ? left : left + cw) / scale, y: (top + 60) / scale } : null);
+}
+
+// While hovering, the card rides next to the cursor and the leader line runs
+// from the shape to the card edge nearest the cursor.
+function placeCard() {
+  const card = $("card"), stage = $("stage");
+  if (card.hidden || app.pinned || !app.mouse) return;
+  const sw = stage.clientWidth, sh = stage.clientHeight, cw = card.offsetWidth, ch = card.offsetHeight;
+  const { x: mx, y: my } = app.mouse, gap = 48;
+  const toRight = mx + gap + cw <= sw - 6;
+  const left = toRight ? mx + gap : Math.max(6, mx - gap - cw);
+  const top = Math.max(6, Math.min(my - 40, sh - ch - 6));
+  card.style.right = ""; card.style.left = `${left}px`; card.style.top = `${top}px`;
+  if (app.viewName === "map") {
+    const sel = app.hover, anchor = sel && app.view.anchorOf(sel), scale = sw / app.view.width;
+    const edgeX = toRight ? left : left + cw;
+    const edgeY = Math.max(top + 16, Math.min(my, top + ch - 16));
+    app.view.setLead(anchor ? { sel, from: [mx / scale, my / scale], x: edgeX / scale, y: edgeY / scale } : null);
+  }
+}
+
+// ---------- the rest of the page ----------
+function drawKey(state) {
+  const teams = state.teams.map((t) => `<li>${esc(M.teamName(t))}<span class="dot" style="background:${teamColour(state, t).dot}"></span></li>`).join("");
+  const sw = (style) => `<span class="sw" style="${style}"></span>`;
+  const blue = state.teams.length ? teamColour(state, state.teams[1] ?? state.teams[0]) : colourFor(1);
+  const rows = {
+    map: `<li>Goal<span class="sw" style="background:${GOAL_GREEN.fill}"></span></li>${teams}
+      <li><span>Planned, not started</span>${sw(`border:2.5px dashed ${blue.dark}`)}</li>
+      <li><span>Subagent working<span class="note">grows as it gets further</span></span>${sw(`background:${blue.dark}`)}</li>
+      <li><span>Passed checks</span>${sw(`background:${blue.dark};outline:3px solid #111;outline-offset:-3px`)}</li>
+      <li><span>Stopped<span class="note">dashed edge: no subagent ever started</span></span>${sw(`background:repeating-linear-gradient(45deg,${blue.dark} 0 4px,${blue.fill} 4px 8px)`)}</li>
+      <li><span>Finding: a plan's assumption is false</span><span class="gem" style="background:#111"></span></li>
+      <li><span>Line: work the finding hit</span><span class="ln"></span></li>`,
+    board: `${teams}<li><span>Columns are teams. Cards move down as work moves on.</span></li>
+      <li><span>Planned</span>${sw("border:2.5px dashed #111;background:#fff")}</li>
+      <li><span>Stopped</span>${sw("background:repeating-linear-gradient(45deg,#333 0 4px,#999 4px 8px)")}</li>
+      <li><span>Finding</span><span class="gem" style="background:#111"></span></li>`,
+    bets: `${teams}<li><span>Each row is one assumption. Work that relies on it sits in the row.</span></li>
+      <li><span>Crossed out: a verified finding proved it false</span><span class="ln"></span></li>`,
+  };
+  $("key-rows").innerHTML = rows[app.viewName];
+}
+
+function drawStory(state) {
+  const t = M.tally(state);
+  const finds = [...state.discoveries.values()];
+  const recalled = state.recalls.filter((r) => r.ids.length).length;
+  const lines = [
+    ["total", t.total, `plan${t.total === 1 ? "" : "s"} proposed by the teams`],
+    ["never", t.never, "stopped before any subagent started, because an assumption was already proved false"],
+    ["done", t.done, "passed their checks"],
+    ["stopped", t.stopped, "failed or were paused"],
+    ["open", t.working + t.planned, "still waiting or being worked on"],
+    ["finds", finds.length, `finding${finds.length === 1 ? "" : "s"}, ${finds.filter((d) => d.saved).length} saved to memory`],
+    ["recall", recalled, `memory lookup${recalled === 1 ? "" : "s"} returned an earlier finding`],
+  ];
+  const prev = app.lastTally ?? {};
+  $("story").innerHTML = lines.map(([k, n, what]) => `<div class="big"><span class="n${prev[k] !== undefined && n > prev[k] ? " bump" : ""}">${n}</span><span class="what">${esc(what)}</span></div>`).join("") +
+    (state.summary ? `<p class="summary">${esc(plain(state, state.summary))}</p>` : "");
+  app.lastTally = Object.fromEntries(lines.map(([k, n]) => [k, n]));
+}
+
+function drawCaption() {
+  const cap = $("caption"); const n = app.events.length;
+  let i = app.cursor - 1;
+  for (let j = app.cursor - 1; j >= 0; j--) if (M.KEY_EVENTS.has(app.events[j].type)) { i = j; break; }
+  if (i === app.lastCaption) return;
+  app.lastCaption = i;
+  const text = i < 0 ? (n ? "Press Play to watch the run step by step." : "Open a run to see what the teams are doing.") : M.describe(app.events[i], app.final);
+  cap.querySelector(".text").textContent = text;
+  cap.querySelector(".step").textContent = i < 0 ? "" : `Step ${i + 1} of ${n}`;
+  cap.classList.remove("swap"); void cap.offsetWidth; cap.classList.add("swap");
+}
+
+function drawTimeline() {
+  const n = app.events.length;
+  if ($("ticks").childElementCount !== n) {
+    $("ticks").innerHTML = app.events.map((e, i) => `<i class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}" style="left:${n > 1 ? (i / (n - 1)) * 100 : 0}%"></i>`).join("");
+  }
+  [...$("ticks").children].forEach((t, i) => t.classList.toggle("future", i >= app.cursor));
+  $("head").style.left = `${n > 1 ? (Math.max(0, app.cursor - 1) / (n - 1)) * 100 : 0}%`;
+  $("scrub").max = n; $("scrub").value = app.cursor; $("scrub").disabled = n === 0;
+  $("play").disabled = n === 0; $("play").textContent = app.timer ? "Pause" : "Play";
+  $("latest").disabled = n === 0 || app.cursor === n;
+  $("step-label").textContent = `${app.cursor} / ${n}`;
+}
+
+// Event time in the viewer's local time, e.g. 1:52:04 PM. Hover shows the full time and step number.
+const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+function when(e) { const d = new Date(e.timestamp); return Number.isNaN(d.getTime()) ? "" : TIME.format(d); }
+
+function drawLog() {
+  const log = $("log");
+  if (log.childElementCount !== app.events.length) {
+    log.innerHTML = app.events.map((e, i) => `<li data-i="${i}" class="${M.KEY_EVENTS.has(e.type) ? "key" : ""}"><span class="seq" title="${esc(`${e.timestamp} · step ${e.sequence}`)}">${esc(when(e))}</span><span>${esc(M.describe(e, app.final))}</span></li>`).join("");
+  }
+  [...log.children].forEach((li, i) => { li.classList.toggle("future", i >= app.cursor); li.classList.toggle("now", i === app.cursor - 1); });
+  const now = log.children[app.cursor - 1];
+  if (now && (now.offsetTop < log.scrollTop || now.offsetTop > log.scrollTop + log.clientHeight - 30)) log.scrollTo({ top: now.offsetTop - log.clientHeight / 2, behavior: app.timer ? "smooth" : "auto" });
+}
+
+function drawChrome(state) {
+  const b = $("banner");
+  if (app.kind === "sample") { b.hidden = false; b.className = ""; b.textContent = "SAMPLE. Recorded from the runtime's test harness: fake agents, real checks and pruning. Not a live run."; }
+  else if (app.synthetic) { b.hidden = false; b.className = ""; b.textContent = "SYNTHETIC FIXTURE. Made-up example data, not a real run."; }
+  else if (state.scripted) { b.hidden = false; b.className = "scripted"; b.textContent = "Scripted proposals, live execution. Only the propose step was scripted."; }
+  else b.hidden = true;
+  $("pause-run").disabled = !(app.kind === "live" && app.controller && state.status === "running");
+  document.querySelectorAll(".views button").forEach((btn) => btn.classList.toggle("on", btn.dataset.view === app.viewName));
+}
+
+// FLIP: cards that move between lanes or rows glide instead of jumping.
+function withFlip(fn) {
+  const root = $("view");
+  const before = new Map([...root.querySelectorAll("[data-flip]")].map((el) => [el.dataset.flip, el.getBoundingClientRect()]));
+  fn();
+  for (const el of root.querySelectorAll("[data-flip]")) {
+    const was = before.get(el.dataset.flip);
+    if (!was) { if (before.size) { el.classList.add("fresh"); setTimeout(() => el.classList.remove("fresh"), 500); } continue; }
+    const now = el.getBoundingClientRect();
+    const dx = was.left - now.left, dy = was.top - now.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    el.style.transition = "none"; el.style.transform = `translate(${dx}px, ${dy}px)`;
+    el.getBoundingClientRect();
+    el.style.transition = "transform .5s cubic-bezier(.2,.7,.2,1), opacity .35s, background .3s"; el.style.transform = "";
+  }
+}
+
+const SIZE_TABLE = [["Proposed", 42], ["Queued", 46], ["Next in line", 55], ["Subagent working", "70%, plus 2% per output, up to 86%"],
+  ["Being checked", 88], ["Passed checks", 100], ["Stopped before any subagent started", 50], ["Stopped after a subagent started", 70]];
+// The findings panel (top right of the map). Collapsible; each row opens that finding's card.
+function drawFindings(state, ctx) {
+  const box = $("findings");
+  box.hidden = app.viewName !== "map" || state.discoveries.size === 0;
+  if (box.hidden) { app.view.setFindingAnchors?.(new Map()); return; }
+  const closed = localStorage.getItem("goalmap.findings") === "closed";
+  box.classList.toggle("closed", closed);
+  box.querySelector(".fh").setAttribute("aria-expanded", String(!closed));
+  const ds = [...state.discoveries.values()].sort((a, b) => a.order - b.order);
+  box.querySelector(".count").textContent = `${ds.length}`;
+  const list = box.querySelector(".frows"); const sel = app.pinned ?? app.hover;
+  const had = new Set([...list.children].map((li) => li.dataset.id));
+  list.innerHTML = ds.map((d) => {
+    const bits = [d.verified ? "verified" : "not verified yet"];
+    if (d.saved) bits.push("saved to memory");
+    if (d.recalled) bits.push(d.learned ? "recalled later" : "recalled from memory");
+    const hits = state.links.filter((l) => l.discovery === d.id).length;
+    if (hits) bits.push(`hit ${hits} plan${hits === 1 ? "" : "s"}`);
+    const cls = [d.kind === "positive" ? "helps" : "", d.verified ? "" : "unverified", ctx.dimFindings && !ctx.dimFindings.has(d.id) ? "dim" : "",
+      sel?.kind === "finding" && sel.id === d.id ? "on" : "", had.size && !had.has(d.id) ? "fresh" : ""].filter(Boolean).join(" ");
+    return `<li data-kind="finding" data-id="${esc(d.id)}" class="${cls}"><span class="gem"></span><span><b>${esc(M.findingLabel(d))}</b><small>${esc(bits.join(" · "))}</small></span></li>`;
+  }).join("");
+  placeFindingAnchors();
+}
+// Tells the map where each finding's row is, so its lines start there (the header when collapsed).
+function placeFindingAnchors() {
+  const box = $("findings"), svg = $("view").querySelector("svg");
+  if (box.hidden || !svg || !app.view.setFindingAnchors) return;
+  const s = svg.getBoundingClientRect(), scale = s.width / app.view.width, head = box.querySelector(".fh .gem").getBoundingClientRect();
+  const closed = box.classList.contains("closed"), anchors = new Map();
+  app.view.setFindingLines?.(!closed);
+  for (const li of box.querySelectorAll("li")) {
+    const g = (closed ? head : li.querySelector(".gem").getBoundingClientRect());
+    anchors.set(li.dataset.id, [(g.left - s.left) / scale, (g.top + g.height / 2 - s.top) / scale]);
+  }
+  app.view.setFindingAnchors(anchors);
+}
+
+function drawHow(state) {
+  const btn = $("how"), panel = $("how-panel");
+  btn.hidden = app.viewName !== "map";
+  if (btn.hidden || panel.hidden) return;
+  const g = app.view.geometry();
+  const teamRows = g.teams.map((t) => `<tr><td>${esc(M.teamName(t.id))}</td><td>${t.plans}</td><td>${Math.round(t.scale * 100)}%</td></tr>`).join("");
+  const work = [...state.candidates.values()].sort((a, b) => a.order - b.order)
+    .map((c) => `<tr><td>${esc(M.workLabel(c))}</td><td>${esc(M.teamName(c.team))}</td><td>${esc(M.stateWord(state, c))}</td><td>${Math.round(M.progress(state, c) * 100)}%</td></tr>`).join("");
+  panel.innerHTML = `
+    <h3>The green goal area</h3>
+    <p>Drawn from the run, not by hand: it is the smallest convex outline that wraps every team's region, pushed out by a margin of ${g.margin} map units. It grows when a team proposes more plans. Before any team exists it shows the outline from the original sketch.</p>
+    <h3>Team regions</h3>
+    <p>Each team keeps the outline from the sketch (later teams get a generated one) and a fixed place. Its size comes from how many plans it has proposed: 62% of the full outline with none, rising towards 95%. Regions are never allowed to touch.</p>
+    ${teamRows ? `<table><tr><th>Team</th><th>Plans</th><th>Size</th></tr>${teamRows}</table>` : ""}
+    <h3>Where each plan sits</h3>
+    <p>The page samples points inside the team's region and picks the ones furthest from the edge and from each other, so shapes and labels stay inside. Plans take those points in the order they were proposed. Plans with no team sit in green space outside every region.</p>
+    <h3>How big each plan is</h3>
+    <p>Its size is the room at its spot multiplied by how far it has got:</p>
+    <table><tr><th>State</th><th>Share of its room</th></tr>${SIZE_TABLE.map(([s, v]) => `<tr><td>${esc(s)}</td><td>${typeof v === "number" ? `${v}%` : esc(v)}</td></tr>`).join("")}</table>
+    ${work ? `<table><tr><th>Plan</th><th>Team</th><th>Now</th><th>Size</th></tr>${work}</table>` : ""}
+    <p>Each plan's outline is a six-sided shape generated from its ID, so it looks the same every time. The outline itself means nothing.</p>
+    <p class="note">Position means nothing: being nearer the centre or the edge is not progress.</p>`;
+}
+
+function render() {
+  const state = M.reduce(app.events.slice(0, app.cursor));
+  const ctx = focusFor(state);
+  withFlip(() => app.view.update(state, ctx));
+  drawFindings(state, ctx);
+  drawHow(state);
+  drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state);
+  if (app.unknown.size) setConn(`Unknown event types: ${[...app.unknown].join(", ")}`, "error");
+}
+
+function setView(name) {
+  if (!VIEWS[name]) name = "map";
+  app.view?.unmount();
+  app.viewName = name; app.view = VIEWS[name](); app.view.mount($("view"));
+  localStorage.setItem("goalmap.view", name);
+  const url = new URL(location.href); url.searchParams.set("view", name); history.replaceState(null, "", url);
+  render();
+}
+
+// ---------- loading runs ----------
+function setConn(text, kind = "") { const p = $("conn"); p.textContent = text; p.className = `pill ${kind}`; }
+function setCtl(text, error = false) { const p = $("ctl-status"); p.textContent = text; p.classList.toggle("error", error); }
+
+async function getJson(path, options) {
+  let res;
+  try { res = await fetch(app.api + path, options); }
+  catch { throw new Error(`Cannot reach the runtime at ${app.api}. Is it running?`); }
+  if (!res.ok) { let detail = ""; try { detail = (await res.json()).detail ?? ""; } catch { /* empty */ } throw new Error(`${res.status} ${detail || res.statusText}`); }
+  return res.json();
+}
+
+function reset(kind, runId) {
+  app.source?.close(); app.source = null; stopPlay();
+  Object.assign(app, { kind, runId, events: [], seen: new Set(), final: M.emptyState(), cursor: 0, following: kind === "live", pinned: null, hover: null, synthetic: false, unknown: new Set(), lastCaption: -2, lastTally: null });
+  const url = new URL(location.href); url.searchParams.set("run", runId); history.replaceState(null, "", url);
+  render();
+}
+
+// Where a replay starts: ?at=N and ?pick=kind:id deep-link to a moment.
+function startAt() {
+  const at = Number(params.get("at"));
+  app.cursor = at > 0 ? Math.min(at, app.events.length) : app.events.length;
+  const pick = params.get("pick");
+  if (pick && pick.includes(":")) { const i = pick.indexOf(":"); app.pinned = { kind: pick.slice(0, i), id: pick.slice(i + 1) }; }
+  render();
+}
+
+async function openSample() {
+  reset("sample", "sample");
+  setConn("Loading sample…");
+  try {
+    const text = await (await fetch(SAMPLE_URL)).text();
+    app.synthetic = true; app.following = false;
+    addEvents(text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)));
+    startAt(); setConn(`Sample · ${app.events.length} events`);
+  } catch (err) { setConn(`Could not load the sample: ${err.message}`, "error"); }
+}
+
+async function openRun(runId) {
+  reset(runId === "fixture" ? "fixture" : "live", runId);
+  setConn(`Opening ${runId}…`);
+  try {
+    const health = await getJson("/health");
+    app.controller = health.controller_attached === true;
+    const graph = await getJson(`/runs/${encodeURIComponent(runId)}/graph`);
+    app.synthetic = graph.synthetic === true || graph.snapshot?.synthetic === true;
+    if (Array.isArray(graph.events)) {        // the fixture sends its whole log with the graph
+      app.following = false; addEvents(graph.events); startAt();
+      setConn(`Fixture · ${app.events.length} events`); return;
+    }
+    setConn(`Live · ${runId} · waiting for events`, "live");
+    const source = new EventSource(`${app.api}/runs/${encodeURIComponent(runId)}/events?after_sequence=0`);
+    app.source = source;
+    source.onmessage = (msg) => {
+      let event; try { event = JSON.parse(msg.data); } catch { return; }
+      addEvents([event]);
+      setConn(`Live · ${runId} · ${app.events.length} events · ${app.final.status}`, "live");
+      if (!app.controller) setCtl("Controls are off: the runtime has no run controller attached.");
+    };
+    source.onerror = () => {
+      if (app.source !== source) return;
+      if (["completed", "failed", "canceled"].includes(app.final.status)) { source.close(); setConn(`${runId} has ended · ${app.events.length} events`); }
+      else setConn(`Lost the connection to ${runId}. Retrying…`, "error");
+    };
+  } catch (err) { setConn(err.message, "error"); }
+}
+
+function openFromForm() {
+  app.api = $("api").value.trim().replace(/\/+$/, "");
+  const choice = $("run-pick").value;
+  if (choice === "sample") openSample();
+  else if (choice === "fixture") openRun("fixture");
+  else if ($("run").value.trim()) openRun($("run").value.trim());
+  else { $("run").focus(); setConn("Type a run ID first", "error"); }
+}
+
+// ---------- playback ----------
+function stopPlay() { clearTimeout(app.timer); app.timer = null; }
+function step() {
+  if (app.cursor >= app.events.length) { stopPlay(); app.following = app.kind === "live"; render(); return; }
+  app.cursor += 1; render();
+  const prev = app.events[app.cursor - 1], next = app.events[app.cursor];
+  const wait = M.KEY_EVENTS.has(prev?.type) ? 1500 : next && M.KEY_EVENTS.has(next.type) ? 700 : 340;
+  app.timer = setTimeout(step, wait / app.speed);
+}
+
+// ---------- wiring ----------
+async function post(path, body) { return getJson(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+const pick = (el) => { const t = el.closest?.("[data-kind]"); return t ? { kind: t.dataset.kind, id: t.dataset.id } : null; };
+
+document.querySelectorAll(".views button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+$("how").addEventListener("click", () => { const p = $("how-panel"); p.hidden = !p.hidden; $("how").setAttribute("aria-expanded", String(!p.hidden)); $("how").textContent = p.hidden ? "How is this drawn?" : "Close"; render(); });
+$("run-pick").addEventListener("change", () => { $("run").hidden = $("run-pick").value !== "live"; if ($("run-pick").value !== "live") openFromForm(); else $("run").focus(); });
+$("open-form").addEventListener("submit", (e) => { e.preventDefault(); openFromForm(); });
+$("play").addEventListener("click", () => {
+  if (app.timer) { stopPlay(); render(); return; }
+  if (app.cursor >= app.events.length) app.cursor = 0;
+  app.following = false; app.pinned = null; app.hover = null; step();
+});
+$("speed").addEventListener("change", (e) => { app.speed = Number(e.target.value); });
+$("scrub").addEventListener("input", (e) => { stopPlay(); app.cursor = Number(e.target.value); app.following = app.kind === "live" && app.cursor === app.events.length; render(); });
+$("latest").addEventListener("click", () => { stopPlay(); app.cursor = app.events.length; app.following = app.kind === "live"; render(); });
+$("log").addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; stopPlay(); app.cursor = Number(li.dataset.i) + 1; app.following = false; render(); });
+
+const POINTER_ZONES = ["view", "findings"];
+const skip = (e) => e.target.closest?.("#card, #how, #how-panel, .fh");
+POINTER_ZONES.slice(1).forEach((z) => {
+  $(z).addEventListener("mousemove", (e) => { const box = $("stage").getBoundingClientRect(); app.mouse = { x: e.clientX - box.left, y: e.clientY - box.top }; placeCard(); });
+  $(z).addEventListener("mouseover", (e) => { if (skip(e)) return; const sel = pick(e.target); if (!same(sel, app.hover)) { app.hover = sel; if (!app.pinned) render(); } });
+  $(z).addEventListener("mouseleave", () => { if (app.hover) { app.hover = null; if (!app.pinned) render(); } });
+  $(z).addEventListener("click", (e) => {
+    if (e.target.closest(".fh")) { localStorage.setItem("goalmap.findings", $("findings").classList.contains("closed") ? "open" : "closed"); render(); setTimeout(placeFindingAnchors, 320); return; }
+    const sel = pick(e.target); if (!sel) return; app.pinned = same(sel, app.pinned) ? null : sel; render();
+  });
+});
+$("view").addEventListener("mousemove", (e) => {
+  const box = $("stage").getBoundingClientRect();
+  app.mouse = { x: e.clientX - box.left, y: e.clientY - box.top };
+  placeCard();
+});
+$("view").addEventListener("mouseover", (e) => {
+  const sel = pick(e.target); const next = sel?.kind === "goal" ? null : sel;
+  if (!same(next, app.hover)) { app.hover = next; if (!app.pinned) render(); }
+});
+$("view").addEventListener("mouseleave", () => { if (app.hover) { app.hover = null; if (!app.pinned) render(); } });
+$("view").addEventListener("click", (e) => { const sel = pick(e.target); app.pinned = same(sel, app.pinned) ? null : sel; render(); });
+$("card").addEventListener("click", async (e) => {
+  const action = e.target.dataset?.action;
+  if (action === "close") { app.pinned = null; render(); }
+  if (action === "pause-agent") {
+    e.target.disabled = true;
+    try { await post(`/agents/${encodeURIComponent(e.target.dataset.id)}/pause`, { reason: "Paused from the goal map" }); setCtl("Pause requested."); }
+    catch (err) { setCtl(err.message, true); }
+  }
+});
+$("pause-run").addEventListener("click", async () => {
+  try { await post(`/runs/${encodeURIComponent(app.runId)}/pause`, { reason: "Paused from the goal map" }); setCtl("Pause requested for the run."); }
+  catch (err) { setCtl(err.message, true); }
+});
+$("start-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const objective = $("objective").value.trim();
+  if (!objective) { setCtl("Write an objective first.", true); return; }
+  app.api = $("api").value.trim().replace(/\/+$/, ""); setCtl("Starting…");
+  try {
+    const res = await post("/runs", { objective });
+    setCtl(`Started ${res.run_id}.`); $("run-pick").value = "live"; $("run").hidden = false; $("run").value = res.run_id; openRun(res.run_id);
+  } catch (err) { setCtl(err.message.startsWith("503") ? "The runtime has no run controller attached, so it cannot start runs. Start it with scripts/demo_run.py." : err.message, true); }
+});
+window.addEventListener("resize", () => { placeFindingAnchors(); drawCard(M.reduce(app.events.slice(0, app.cursor))); });
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, select")) return;
+  if (e.key === " ") { e.preventDefault(); $("play").click(); }
+  if (e.key === "ArrowRight" && app.cursor < app.events.length) { stopPlay(); app.cursor += 1; render(); }
+  if (e.key === "ArrowLeft" && app.cursor > 0) { stopPlay(); app.cursor -= 1; app.following = false; render(); }
+  if (e.key === "Escape") { app.pinned = null; render(); }
+});
+
+// Never fail silently: show page errors in the status pill.
+window.addEventListener("error", (e) => setConn(`Page error: ${e.message}`, "error"));
+
+// ---------- start ----------
+// The runtime API only accepts http://localhost:5173 and :3000, so 127.0.0.1 would fail on CORS.
+if (location.hostname === "127.0.0.1") location.replace(location.href.replace("//127.0.0.1", "//localhost"));
+$("api").value = params.get("api") ?? "http://127.0.0.1:8000";
+app.api = $("api").value;
+const firstRun = params.get("run") ?? "sample";
+$("run-pick").value = firstRun === "sample" || firstRun === "fixture" ? firstRun : "live";
+$("run").hidden = $("run-pick").value !== "live";
+if ($("run-pick").value === "live") $("run").value = firstRun;
+if (params.get("how") === "1") { $("how-panel").hidden = false; $("how").textContent = "Close"; }
+setView(params.get("view") ?? localStorage.getItem("goalmap.view") ?? "map");
+openFromForm();
