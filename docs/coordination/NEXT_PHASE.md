@@ -86,6 +86,37 @@ atomic". `_initial_candidates` hardcodes the assumption by team. `_preflight_fro
 - Update `docs/coordination/FRONTEND_API.md` (`frontier.pruned`, `agent.leased`, `queued`/`pruned`
   statuses, strategy descriptor) and `STATUS.md` with new live run ids.
 
+## Worked example: guaranteed prune before start (scripted proposals, for tests and the final doc)
+
+A live run may show no prune if no agent picks a strategy relying on `batch_write` atomicity. To show
+the mechanism deterministically, add `workloads/kvstore/example_proposals.json` and a disclosed
+`--proposals <file>` flag that **replaces only the propose step**. Execution, evaluation, verification
+and pruning stay real. Label it "scripted proposals, live execution" everywhere.
+
+| Candidate | Team | Strategy | relies_on |
+|---|---|---|---|
+| I1 | infra | `transfer()` as one `batch_write` call | `kv.batch_write.atomic` |
+| P2 | performance | per-key counters via `increment` | `kv.increment.atomic` |
+| P1 | performance | buffer updates, flush with `batch_write` | `kv.batch_write.atomic` |
+| S1 | security | validate inputs, then delegate to `batch_write` | `kv.batch_write.atomic` |
+| I2 | infra | `transfer()` as two `increment` calls under a transfer lock | `kv.increment.atomic` |
+
+With `max_concurrency=2` and queue order I1, P2, P1, S1, I2:
+1. I1 and P2 lease and run; P1, S1 and I2 are queued.
+2. I1 finishes. Its snapshot fails the trusted probe for `kv.batch_write.atomic`; the discovery is
+   verified, persisted to Cognee, then `constraint.verified` and `impact.analyzed` follow.
+3. Impact: direct = {P1, S1}, both **queued**, so `frontier.pruned` fires and they never start (no
+   `agent.started`, zero tokens). P2 relies only on `kv.increment.atomic`, which holds, so it keeps
+   running (precision). I2 leases next and passes.
+4. Fresh process with Cognee: pre-flight re-verifies the recalled discovery on the base snapshot, so
+   I1, P1 and S1 are pruned **before any agent starts**; only P2 and I2 run.
+5. `--no-memory`: same as steps 1–3 (the contradiction is rediscovered the slow way).
+
+Final-doc claim this supports: "2 of 5 candidates never started in-session, 3 of 5 never started in the
+next session, and no candidate relying only on a predicate that holds was touched." It is shown
+with scripted proposals; whether live agents choose such strategies is reported separately.
+Use the same table as the acceptance test in step 1 (with the fake provider writing these proposals).
+
 ## Acceptance (must hold before merging to `main`)
 1. Unit/integration tests with `CoordinatedAgentProvider`/fakes: proposal JSON → queued candidates with
    declared assumptions; unregistered key → hypothesis only; discovery prunes a queued candidate before
