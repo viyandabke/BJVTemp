@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from engine.ports import RunController, StartRunRequest
-from engine.runtime.evaluator_adapter import InterimKVEvaluator
+from evals.runtime_adapter import EvalsKVEvaluator
 from engine.runtime.orchestrator import Orchestrator
 from engine.runtime.workspace import GitWorktreeManager
 from tests.runtime.conftest import CoordinatedAgentProvider, RecordingEventStore, RecordingMemory
@@ -22,7 +22,7 @@ async def test_verified_contradiction_pauses_direct_agent_and_starts_replan(tmp_
         workspace_manager=GitWorktreeManager(tmp_path / "workspaces", tmp_path / "workspace-artifacts"),
         memory=memory,
         agent_provider=provider,
-        evaluator=InterimKVEvaluator(timeout_seconds=10),
+        evaluator=EvalsKVEvaluator(timeout_seconds=10),
         artifacts_root=tmp_path / "artifacts",
     )
     assert isinstance(controller, RunController)
@@ -89,7 +89,7 @@ async def test_pause_methods_are_scoped_and_idempotent(tmp_path: Path) -> None:
         workspace_manager=GitWorktreeManager(tmp_path / "workspaces", tmp_path / "workspace-artifacts"),
         memory=RecordingMemory(),
         agent_provider=CoordinatedAgentProvider(),
-        evaluator=InterimKVEvaluator(timeout_seconds=10),
+        evaluator=EvalsKVEvaluator(timeout_seconds=10),
         artifacts_root=tmp_path / "artifacts",
     )
 
@@ -114,7 +114,7 @@ async def test_queued_cognee_write_still_emits_memory_persisted_and_team_tasks(t
         workspace_manager=GitWorktreeManager(tmp_path / "workspaces", tmp_path / "workspace-artifacts"),
         memory=QueuedMemory(),
         agent_provider=provider,
-        evaluator=InterimKVEvaluator(timeout_seconds=10),
+        evaluator=EvalsKVEvaluator(timeout_seconds=10),
         artifacts_root=tmp_path / "artifacts",
     )
     run_id = await controller.start_run(StartRunRequest(objective="Make concurrent batch writes correct"))
@@ -156,7 +156,7 @@ def _controller(tmp_path: Path, memory, provider) -> tuple[Orchestrator, Recordi
             workspace_manager=GitWorktreeManager(tmp_path / "workspaces", tmp_path / "workspace-artifacts"),
             memory=memory,
             agent_provider=provider,
-            evaluator=InterimKVEvaluator(timeout_seconds=10),
+            evaluator=EvalsKVEvaluator(timeout_seconds=10),
             artifacts_root=tmp_path / "artifacts",
         ),
         store,

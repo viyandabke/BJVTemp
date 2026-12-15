@@ -25,6 +25,7 @@ LEVELS = {
     10: ("l10", "Alternate cases: version mismatch, unrelated agent, erroneous claim, supersession"),
     11: ("l11", "Fresh-process recall changes the first action (live Cognee opt-in)"),
     12: ("l12", "External benchmark adapters (AsynCodeBench)"),
+    13: ("l13", "Live orchestrator evaluator (evals rules on runtime candidates)"),
 }
 
 

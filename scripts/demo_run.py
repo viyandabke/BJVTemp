@@ -70,7 +70,7 @@ def build_runtime(
     proposals: Path | None = None,
 ):
     """Compose the live runtime. Returns (store, memory, controller)."""
-    from engine.runtime.evaluator_adapter import InterimKVEvaluator
+    from evals.runtime_adapter import EvalsKVEvaluator
     from engine.runtime.orchestrator import Orchestrator, load_proposals
 
     artifacts.mkdir(parents=True, exist_ok=True)
@@ -81,7 +81,7 @@ def build_runtime(
         workspace_manager=GitWorktreeManager(artifacts / "workspaces", artifacts / "workspace-artifacts"),
         memory=memory,
         agent_provider=ClaudeCodeProvider(),
-        evaluator=InterimKVEvaluator(timeout_seconds=30),
+        evaluator=EvalsKVEvaluator(timeout_seconds=30),
         artifacts_root=artifacts / "runs",
         max_concurrency=max_concurrency,
         mode=mode,

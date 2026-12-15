@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -16,7 +15,8 @@ from engine.models import (
     ResourceKind,
 )
 from engine.ports import Evaluator, Workspace
-from engine.runtime.evaluator_adapter import InterimKVEvaluator
+from evals.evidence import load_verified_artifact
+from evals.runtime_adapter import EvalsKVEvaluator
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -73,14 +73,14 @@ def _declaring(candidate: Candidate, predicate: str) -> Candidate:
     return candidate.model_copy(update={"assumptions": [assumption]})
 
 
-def test_interim_evaluator_implements_port() -> None:
-    assert isinstance(InterimKVEvaluator(), Evaluator)
+def test_evals_evaluator_implements_port() -> None:
+    assert isinstance(EvalsKVEvaluator(), Evaluator)
 
 
 @pytest.mark.asyncio
 async def test_reproducible_probe_failure_proposes_scoped_negative_discovery(tmp_path: Path) -> None:
     candidate, workspace = _seed_workspace(tmp_path)
-    evaluator = InterimKVEvaluator(
+    evaluator = EvalsKVEvaluator(
         tenant_id="tenant-1",
         project_id="project-1",
         repository_id="repo-1",
@@ -104,19 +104,22 @@ async def test_reproducible_probe_failure_proposes_scoped_negative_discovery(tmp
         (ResourceKind.COMPONENT, "kvstore.batch_write")
     ]
     assert discovery.evidence[0].snapshot_id == candidate.snapshot_id
-    assert discovery.evidence[0].source_ref.endswith(
-        "probe.py --predicate kv.batch_write.atomic --threads 4 --iterations 8"
-    )
-    assert discovery.evidence[0].checksum == hashlib.sha256(
-        discovery.evidence[0].summary.encode("utf-8")
-    ).hexdigest()
+    # Evidence is a checksummed evals artifact recording the exact trusted probe command.
+    artifact = load_verified_artifact(discovery.evidence[0].source_ref, discovery.evidence[0].checksum)
+    assert artifact is not None
+    assert artifact["command"][1:] == [
+        "probe.py", "--predicate", "kv.batch_write.atomic", "--threads", "4", "--iterations", "8"
+    ]
+    assert artifact["counterexample"] == {
+        "expected_total": 32, "actual_total": 8, "thread_count": 4, "iterations": 8
+    }
     assert "expected_total" in discovery.evidence[0].summary
 
 
 @pytest.mark.asyncio
 async def test_verify_constraint_reruns_probe_at_unchanged_snapshot(tmp_path: Path) -> None:
     candidate, workspace = _seed_workspace(tmp_path)
-    evaluator = InterimKVEvaluator(timeout_seconds=10)
+    evaluator = EvalsKVEvaluator(timeout_seconds=10)
     result = await evaluator.evaluate(candidate, workspace)
 
     assert await evaluator.verify_constraint(result.discoveries[0]) is True
@@ -125,7 +128,7 @@ async def test_verify_constraint_reruns_probe_at_unchanged_snapshot(tmp_path: Pa
 @pytest.mark.asyncio
 async def test_verify_constraint_rejects_workspace_drift(tmp_path: Path) -> None:
     candidate, workspace = _seed_workspace(tmp_path)
-    evaluator = InterimKVEvaluator(timeout_seconds=10)
+    evaluator = EvalsKVEvaluator(timeout_seconds=10)
     result = await evaluator.evaluate(candidate, workspace)
     (workspace.path / "kvstore.py").write_text("# changed after evidence capture\n")
 
@@ -147,7 +150,7 @@ async def test_fixed_atomic_batch_write_passes_without_discovery(tmp_path: Path)
     sha = _git(workspace.path, "rev-parse", "HEAD")
     candidate = candidate.model_copy(update={"snapshot_id": f"git:{sha}"})
 
-    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+    result = await EvalsKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
 
     assert result.outcome.value == "passed"
     assert result.discoveries == []
@@ -172,7 +175,7 @@ async def test_agent_tampered_probe_and_tests_are_ignored(tmp_path: Path) -> Non
     sha = _git(workspace.path, "rev-parse", "HEAD")
     candidate = candidate.model_copy(update={"snapshot_id": f"git:{sha}"})
 
-    evaluator = InterimKVEvaluator(timeout_seconds=10)
+    evaluator = EvalsKVEvaluator(timeout_seconds=10)
     result = await evaluator.evaluate(candidate, workspace)
 
     assert result.outcome.value == "passed"
@@ -189,7 +192,7 @@ async def test_agent_tampered_predicate_registry_is_ignored(tmp_path: Path) -> N
     sha = _git(workspace.path, "rev-parse", "HEAD")
     candidate = candidate.model_copy(update={"snapshot_id": f"git:{sha}"})
 
-    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+    result = await EvalsKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
 
     assert [
         discovery.contradicted_assumption.key for discovery in result.discoveries
@@ -212,7 +215,7 @@ async def test_candidate_outcome_depends_on_its_declared_predicate(
     candidate, workspace = _seed_workspace(tmp_path)
     candidate = _declaring(candidate, declared_predicate)
 
-    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+    result = await EvalsKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
 
     assert result.outcome.value == expected_outcome
     assert [
@@ -231,7 +234,7 @@ async def test_non_atomic_increment_proposes_verifiable_increment_discovery(tmp_
             "with self._lock:\n            value = self._data.get(key, 0) + delta\n        time.sleep(0)\n        with self._lock:\n            self._data[key] = value\n            return value",
         ),
     )
-    evaluator = InterimKVEvaluator(timeout_seconds=10)
+    evaluator = EvalsKVEvaluator(timeout_seconds=10)
 
     result = await evaluator.evaluate(candidate, workspace)
 
@@ -257,7 +260,7 @@ async def test_unparseable_probe_discards_other_predicate_discoveries(tmp_path: 
         ),
     )
 
-    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+    result = await EvalsKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
 
     assert result.outcome.value == "error"
     assert result.evidence == []
@@ -267,7 +270,7 @@ async def test_unparseable_probe_discards_other_predicate_discoveries(tmp_path: 
 @pytest.mark.asyncio
 async def test_verify_constraint_rejects_unregistered_predicate(tmp_path: Path) -> None:
     candidate, workspace = _seed_workspace(tmp_path)
-    evaluator = InterimKVEvaluator(timeout_seconds=10)
+    evaluator = EvalsKVEvaluator(timeout_seconds=10)
     result = await evaluator.evaluate(candidate, workspace)
     discovery = result.discoveries[0]
     unregistered = discovery.model_copy(
@@ -293,7 +296,7 @@ async def test_fix_that_keeps_yield_inside_lock_passes(tmp_path: Path) -> None:
         ),
     )
 
-    result = await InterimKVEvaluator(timeout_seconds=20).evaluate(candidate, workspace)
+    result = await EvalsKVEvaluator(timeout_seconds=20).evaluate(candidate, workspace)
 
     assert result.outcome.value == "passed"
     assert result.discoveries == []
@@ -310,5 +313,5 @@ async def test_fix_that_drops_the_time_import_passes(tmp_path: Path) -> None:
             "with self._lock:\n            revised = {key: self._data.get(key, 0) + delta for key, delta in deltas.items()}\n            self._data.update(revised)",
         ),
     )
-    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+    result = await EvalsKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
     assert result.outcome.value == "passed"

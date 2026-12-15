@@ -16,7 +16,7 @@ import pytest
 
 from engine.models import Usage
 from engine.ports import AgentHandle, AgentRunResult, AgentStreamItem, StartRunRequest, StopResult
-from engine.runtime.evaluator_adapter import InterimKVEvaluator
+from evals.runtime_adapter import EvalsKVEvaluator
 from engine.runtime.orchestrator import Orchestrator, load_proposals
 from engine.runtime.workspace import GitWorktreeManager
 from tests.runtime.conftest import RecordingEventStore, RecordingMemory
@@ -98,7 +98,7 @@ def _orchestrator(tmp_path: Path, provider, memory=None, **kwargs):
         workspace_manager=GitWorktreeManager(tmp_path / "workspaces", tmp_path / "workspace-artifacts"),
         memory=memory or RecordingMemory(),
         agent_provider=provider,
-        evaluator=InterimKVEvaluator(timeout_seconds=10),
+        evaluator=EvalsKVEvaluator(timeout_seconds=10),
         artifacts_root=tmp_path / "artifacts",
         mode="frontier",
         max_concurrency=2,
@@ -266,7 +266,7 @@ async def test_outcomes_follow_declared_predicates_with_the_shipped_registry(tmp
         event_store=store,
         workspace_manager=GitWorktreeManager(tmp_path / "w", tmp_path / "wa"),
         memory=RecordingMemory(), agent_provider=provider,
-        evaluator=InterimKVEvaluator(timeout_seconds=10), artifacts_root=tmp_path / "a",
+        evaluator=EvalsKVEvaluator(timeout_seconds=10), artifacts_root=tmp_path / "a",
         mode="frontier", max_concurrency=2,
     )
     assert set(controller.predicates) == set(REGISTRY)
