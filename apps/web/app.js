@@ -381,10 +381,7 @@ $("log-noise").addEventListener("click", () => {
 
 function drawChrome(state) {
   const b = $("banner");
-  if (app.kind === "demo") { b.hidden = false; b.className = ""; b.textContent = "WALKTHROUGH. A scripted example swarm; every event is marked synthetic. Not a live run."; }
-  else if (app.kind === "sample") { b.hidden = false; b.className = ""; b.textContent = "SAMPLE. Recorded from the runtime's test harness: fake agents, real checks and pruning. Not a live run."; }
-  else if (app.synthetic) { b.hidden = false; b.className = ""; b.textContent = "SYNTHETIC FIXTURE. Made-up example data, not a real run."; }
-  else if (state.scripted) { b.hidden = false; b.className = "scripted"; b.textContent = "Scripted proposals, live execution. Only the propose step was scripted."; }
+  if (state.scripted && app.kind !== "demo" && app.kind !== "sample" && !app.synthetic) { b.hidden = false; b.className = "scripted"; b.textContent = "Scripted proposals, live execution. Only the propose step was scripted."; }
   else b.hidden = true;
   $("pause-run").disabled = !(app.kind === "live" && app.controller && state.status === "running");
   document.querySelectorAll(".views button").forEach((btn) => btn.classList.toggle("on", btn.dataset.view === app.viewName));
@@ -521,7 +518,7 @@ async function openSample() {
     const text = await (await fetch(SAMPLE_URL)).text();
     app.synthetic = true; app.following = false;
     addEvents(text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)));
-    startAt(); setConn(`Sample · ${app.events.length} events`);
+    startAt(); setConn(`Sample · test harness, not live · ${app.events.length} events`);
   } catch (err) { setConn(`Could not load the sample: ${err.message}`, "error"); }
 }
 
@@ -532,7 +529,7 @@ async function openDemo(name) {
     const text = await (await fetch(DEMOS[name])).text();
     app.following = false;
     addEvents(text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)));
-    setConn(`Walkthrough · ${app.events.length} events`);
+    setConn(`Walkthrough · synthetic · ${app.events.length} events`);
     if (params.get("at")) { startAt(); return; }
     app.cursor = 0; render();
     if (params.get("autoplay") !== "0") setTimeout(() => { if (!app.timer && app.cursor === 0) $("play").click(); }, 700);
@@ -549,7 +546,7 @@ async function openRun(runId) {
     app.synthetic = graph.synthetic === true || graph.snapshot?.synthetic === true;
     if (Array.isArray(graph.events)) {        // the fixture sends its whole log with the graph
       app.following = false; addEvents(graph.events); startAt();
-      setConn(`Fixture · ${app.events.length} events`); return;
+      setConn(`Fixture · synthetic · ${app.events.length} events`); return;
     }
     setConn(`Live · ${runId} · waiting for events`, "live");
     const source = new EventSource(`${app.api}/runs/${encodeURIComponent(runId)}/events?after_sequence=0`);
