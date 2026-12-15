@@ -1,0 +1,67 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XR2PG5Q887C6X72AGBJST9",
+  "strategy": "manual-commit",
+  "branch": "evals",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "docs/evals/README.md",
+    "docs/evals/RESULTS.md",
+    "docs/evals/results/asyncodebench-cachetools-no-llm-smoke.json",
+    "docs/evals/results/seeded-A-E-3trials.jsonl",
+    "evals/__main__.py",
+    "evals/benchmark.py",
+    "evals/experiments/__init__.py",
+    "evals/experiments/cases.py",
+    "evals/experiments/fresh_recall.py",
+    "evals/experiments/seeded.py",
+    "evals/external/__init__.py",
+    "evals/external/asyncodebench.py",
+    "evals/gates.py",
+    "tests/evals/test_l10_cases.py",
+    "tests/evals/test_l11_fresh_recall.py",
+    "tests/evals/test_l12_external.py",
+    "tests/evals/test_l6_impact_propagation.py",
+    "tests/evals/test_l7_gates.py",
+    "tests/evals/test_l8_benchmark.py",
+    "tests/evals/test_l9_experiment.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 98,
+    "cache_creation_tokens": 123031,
+    "cache_read_tokens": 9640330,
+    "output_tokens": 67685,
+    "api_call_count": 47,
+    "subagent_tokens": {
+      "input_tokens": 88,
+      "cache_creation_tokens": 157530,
+      "cache_read_tokens": 2059966,
+      "output_tokens": 21762,
+      "api_call_count": 38
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 50,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 23,
+      "credentialed_uri": 0,
+      "entropy": 15,
+      "key_context": 8,
+      "provider_token": 4,
+      "shell_stdin": 0
+    }
+  }
+}

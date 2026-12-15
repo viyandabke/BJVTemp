@@ -1,0 +1,19 @@
+{
+  "tool_use_id": "toolu_013sfkMcMyQ9yAaW2hXjJVLQ",
+  "agent_id": "a36fe2d911f1d54ed",
+  "subagent_type": "general-purpose",
+  "task_description": "AsynCodeBench dry-run setup",
+  "files": [
+    "evals/experiments/__init__.py",
+    "evals/experiments/seeded.py"
+  ],
+  "token_usage": {
+    "input_tokens": 88,
+    "cache_creation_tokens": 157530,
+    "cache_read_tokens": 2059966,
+    "output_tokens": 21762,
+    "api_call_count": 38
+  },
+  "started_at": "2026-12-15T12:36:24.362016772-08:00",
+  "completed_at": "2026-12-15T12:40:23.585039633-08:00"
+}
