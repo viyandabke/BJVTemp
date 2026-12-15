@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_012mKPxty6mhLjWK1whJLLu7",
+  "agent_id": "aee8d24da3a4f6171",
+  "subagent_type": "fork",
+  "task_description": "Ontology grounding for Cognee",
+  "token_usage": {
+    "input_tokens": 38,
+    "cache_creation_tokens": 32470,
+    "cache_read_tokens": 2459940,
+    "output_tokens": 15619,
+    "api_call_count": 18
+  },
+  "started_at": "2026-12-15T15:42:20.492888-08:00",
+  "completed_at": "2026-12-15T15:45:37.969063-08:00"
+}
