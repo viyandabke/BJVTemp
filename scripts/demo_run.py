@@ -118,7 +118,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--artifacts", type=Path, default=ROOT / "artifacts")
     p.add_argument("--db", type=Path, default=None, help="event DB (default: <artifacts>/events.sqlite)")
     p.add_argument("--start", action="store_true", help="start one run when the server boots")
-    p.add_argument("--objective", default=DEFAULT_OBJECTIVE)
+    p.add_argument("--objective", default=None)
     p.add_argument("--teams", default=None, help="comma-separated team IDs (default: workload objectives)")
     p.add_argument("--project", default="local-project")
     p.add_argument("--workload", default="kvstore", help="workload name or path (default: kvstore)")
@@ -131,10 +131,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--wall-clock", type=float, default=240.0, help="per-agent seconds")
     p.add_argument("--usd-limit", type=float, default=0.50, help="per-agent USD")
     args = p.parse_args(argv)
-    if args.teams is None:
-        from engine.runtime.workload import load_workload
+    from engine.runtime.workload import load_workload
 
-        workload_spec = load_workload(args.workload)
+    workload_spec = load_workload(args.workload)
+    if args.objective is None:
+        args.objective = (
+            DEFAULT_OBJECTIVE
+            if workload_spec.name == "kvstore"
+            else f"Improve the {workload_spec.name} workload for production use. Verified constraints override team tasks."
+        )
+    if args.teams is None:
         args.teams = (
             "team-infra,team-performance"
             if workload_spec.name == "kvstore"

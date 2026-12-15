@@ -15,6 +15,7 @@ def test_demo_defaults_teams_from_selected_workload() -> None:
     args = demo_run.parse_args(["--workload", "slug"])
 
     assert demo_run.build_request(args).team_ids == ["team-api", "team-quality"]
+    assert "kvstore" not in demo_run.build_request(args).objective.lower()
 
 
 def test_demo_runtime_uses_selected_workload(tmp_path: Path) -> None:
