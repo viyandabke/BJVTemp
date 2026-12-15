@@ -55,7 +55,7 @@ class EventDraft(PortModel):
     run_id: str
     actor: ActorRef
     type: str
-    payload: BaseModel | dict[str, Any]
+    payload: dict[str, Any] | BaseModel = Field(union_mode="left_to_right")
     synthetic: bool = False
 
 
