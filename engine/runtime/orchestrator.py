@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -32,6 +33,7 @@ from engine.models import (
     EvaluationCompletedPayload,
     EvaluationOutcome,
     ImpactAnalyzedPayload,
+    KnowledgeTransferredPayload,
     MemoryPersistedPayload,
     MemoryRecalledPayload,
     ResourceKind,
@@ -45,6 +47,7 @@ from engine.ports import (
     MemoryQuery,
     MemorySource,
     StartRunRequest,
+    Workspace,
     WorkspaceRequest,
 )
 from engine.runtime.context import compile_context
@@ -57,25 +60,36 @@ DEFAULT_MODEL = "claude-sonnet-5-5"
 # Per-team tasks. Infra is small and fast and does not touch batch_write, so its
 # candidate still carries the seeded defect and the deterministic evaluator finds
 # it while the slower performance agent (which relies on atomicity) is running.
-TEAM_PROFILES: dict[str, tuple[str, str]] = {
+TEAM_PROFILES: dict[str, tuple[str, str, str]] = {
+    # team: (model, task, clause that only applies while the assumption stands)
     "team-infra": (
         FAST_MODEL,
         "Add a `transfer(src, dst, amount)` method to KVStore in kvstore.py, implemented as a "
-        "single `self.batch_write({src: -amount, dst: amount})` call. Do not modify batch_write or "
-        "any existing method and do not add tests. Keep it to a few lines, then stop.",
+        "single `self.batch_write({src: -amount, dst: amount})` call. Do not add tests. Keep it "
+        "to a few lines, then stop.",
+        " Do not modify batch_write or any existing method.",
     ),
     "team-performance": (
         DEFAULT_MODEL,
         "Improve KVStore throughput under concurrency. Read kvstore.py, write bench.py that times "
         "4 threads doing 2000 batch_write calls each, run it, then apply one optimization to the "
-        "hot path and rerun the benchmark. You may assume batch_write is atomic.",
+        "hot path and rerun the benchmark.",
+        " You may assume batch_write is atomic.",
     ),
     "team-security": (
         DEFAULT_MODEL,
         "Harden KVStore input validation: reject non-string keys and non-integer values in put, "
         "increment and batch_write with clear errors, and add tests for them.",
+        "",
     ),
 }
+ATOMIC_KEY = "kv.batch_write.atomic"
+PREFLIGHT_VERIFIER = "deterministic-verifier:preflight"
+PREFLIGHT_TASK = (
+    "VERIFIED CONSTRAINT (recalled from project memory and re-checked deterministically on this "
+    "repository before you started): batch_write is NOT atomic; concurrent calls lose updates. "
+    "First make batch_write atomic by holding the lock across the whole read-modify-write. Then: "
+)
 REPLAN_TASK = (
     "A deterministic probe VERIFIED that batch_write is NOT atomic (concurrent calls lose updates). "
     "Make batch_write atomic by holding the lock across the whole read-modify-write, then continue "
@@ -96,6 +110,7 @@ class _RunState:
     done: asyncio.Event = field(default_factory=asyncio.Event)
     completed: bool = False
     errors: list[str] = field(default_factory=list)
+    preflight: dict[str, tuple[str, str]] = field(default_factory=dict)  # key -> (recalled id, reverified id)
 
 
 class Orchestrator:
@@ -175,12 +190,92 @@ class Orchestrator:
     async def _bootstrap(self, run_id: str) -> None:
         state = self._runs[run_id]
         await self._ingest_sources_once(state.request)
+        state.preflight = await self._preflight_from_memory(run_id, state)
         candidates = self._initial_candidates(run_id, state)
         for candidate in candidates:
             state.candidates[candidate.id] = candidate
             await self._emit_candidate_created(run_id, candidate)
         for candidate in candidates:
             self._schedule(run_id, self._run_candidate(run_id, candidate.id))
+
+    async def _preflight_from_memory(self, run_id: str, state: _RunState) -> dict[str, tuple[str, str]]:
+        """Recalled memory only PROPOSES. A recalled negative discovery whose assumption a team
+        template declares is re-checked by the deterministic evaluator on this run's untouched
+        base snapshot; only a reproduced contradiction changes the initial plan."""
+        recall = await self.memory.recall(
+            MemoryQuery(
+                text=f"{state.request.objective} verified constraints",
+                tenant_id=state.request.tenant_id,
+                project_id=state.request.project_id,
+                component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
+            )
+        )
+        proposed: dict[str, str] = {}
+        for item in recall.items:
+            match = re.search(r"^assumption_key: (\S+)$", item.text, re.MULTILINE)
+            if item.discovery_id and match and match.group(1) == ATOMIC_KEY:
+                proposed.setdefault(match.group(1), item.discovery_id)
+        await self._emit(
+            run_id,
+            "memory.recalled",
+            MemoryRecalledPayload(
+                query_ref=f"query:preflight-{run_id}",
+                discovery_ids=list(proposed.values()),
+                applicability=ApplicabilityDecision.UNKNOWN,  # unknown until re-verified below
+                latency_ms=recall.latency_ms,
+            ),
+            actor=ActorRef(kind=ActorKind.SYSTEM, id="memory"),
+        )
+        if not proposed:
+            return {}
+        probe_id = f"preflight-{run_id}"
+        probe_candidate = Candidate(
+            id=probe_id,
+            run_id=run_id,
+            team_id="preflight",
+            goal_version=1,
+            snapshot_id=f"git:{state.base_sha}",
+            status=CandidateStatus.EVALUATING,
+        )
+        workspace = Workspace(
+            id=probe_id, candidate_id=probe_id, path=state.repo_root, branch="main", base_ref=state.base_sha
+        )
+        evaluation = await self.evaluator.evaluate(probe_candidate, workspace)
+        verified: dict[str, tuple[str, str]] = {}
+        for discovery in evaluation.discoveries:
+            key = discovery.contradicted_assumption.key if discovery.contradicted_assumption else None
+            if key not in proposed or not await self.evaluator.verify_constraint(discovery):
+                continue
+            recalled_id = proposed[key]
+            summary = f"Re-verified recalled discovery {recalled_id}: {discovery.summary}"
+            reverified = discovery.model_copy(update={"summary": summary})
+            evidence_ids = [evidence.id for evidence in discovery.evidence]
+            actor = ActorRef(kind=ActorKind.EVALUATOR, id=PREFLIGHT_VERIFIER)
+            await self._emit(run_id, "discovery.learned", DiscoveryLearnedPayload(discovery=reverified), actor=actor)
+            await self._emit(
+                run_id,
+                "discovery.status_changed",
+                DiscoveryStatusChangedPayload(
+                    discovery_id=discovery.id,
+                    old_status=DiscoveryStatus.PROPOSED,
+                    new_status=DiscoveryStatus.VERIFIED,
+                    evidence_ids=evidence_ids,
+                ),
+                actor=actor,
+            )
+            await self._emit(
+                run_id,
+                "constraint.verified",
+                ConstraintVerifiedPayload(
+                    discovery_id=discovery.id, evidence_ids=evidence_ids, verifier_id=PREFLIGHT_VERIFIER
+                ),
+                actor=actor,
+            )
+            # Already in memory as recalled_id: do not persist a duplicate, and do not
+            # re-run the slow discovery path for the same predicate in this process.
+            self._verified_predicates.add((state.request.tenant_id, state.request.project_id, key))
+            verified[key] = (recalled_id, discovery.id)
+        return verified
 
     def _initial_candidates(self, run_id: str, state: _RunState) -> list[Candidate]:
         suffix = run_id.removeprefix("run-")
@@ -189,7 +284,7 @@ class Orchestrator:
         result = []
         for team_id in state.request.team_ids:
             assumptions = []
-            if team_id in {"team-infra", "team-performance"}:
+            if team_id in {"team-infra", "team-performance"} and ATOMIC_KEY not in state.preflight:
                 assumptions = [
                     Assumption(
                         id=f"assumption-{team_id}-{suffix}",
@@ -262,13 +357,22 @@ class Orchestrator:
             )
             state.workspaces[candidate.id] = workspace
             agent_id = f"agent-{candidate.id}"
-            constraints = revised_constraints or []
-            model, team_task = TEAM_PROFILES.get(candidate.team_id, (DEFAULT_MODEL, ""))
+            model, team_task, assumption_clause = TEAM_PROFILES.get(candidate.team_id, (DEFAULT_MODEL, "", ""))
+            preflight = state.preflight.get(ATOMIC_KEY) if candidate.team_id in TEAM_PROFILES else None
             if prior_candidate_id:
                 model, team_task = FAST_MODEL, REPLAN_TASK
+            elif preflight and candidate.team_id in {"team-infra", "team-performance"}:
+                team_task = PREFLIGHT_TASK + team_task
+                revised_constraints = [
+                    f"Do not assume {ATOMIC_KEY} = true (memory {preflight[0]}, re-verified as {preflight[1]})."
+                ]
+                discovery_ids = [preflight[1]]
+            else:
+                team_task = team_task + assumption_clause
             objective = state.request.objective
             if team_task:
                 objective = f"{objective}\n\nYOUR TEAM TASK ({candidate.team_id}): {team_task}"
+            constraints = revised_constraints or []
             context = compile_context(
                 objective=objective,
                 revised_constraints=constraints,
@@ -301,6 +405,21 @@ class Orchestrator:
                 ),
                 actor=ActorRef(kind=ActorKind.AGENT, id=agent_id),
             )
+            if not prior_candidate_id and discovery_ids:
+                await self._emit(
+                    run_id,
+                    "knowledge.transferred",
+                    KnowledgeTransferredPayload(
+                        discovery_id=discovery_ids[0],
+                        source_candidate_id=f"preflight-{run_id}",
+                        source_team_id="memory",
+                        destination_agent_id=agent_id,
+                        destination_candidate_id=candidate.id,
+                        delivery_mode="live_context",
+                        applicability=ApplicabilityDecision.APPLICABLE,
+                    ),
+                    actor=ActorRef(kind=ActorKind.SYSTEM, id="scheduler"),
+                )
             if prior_candidate_id:
                 await self._emit(
                     run_id,

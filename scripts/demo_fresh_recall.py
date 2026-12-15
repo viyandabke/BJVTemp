@@ -55,9 +55,14 @@ async def run(args, timeout: float) -> int:
         events = await store.list(run_id)
         seen: set[str] = set()
         for event in events:
-            if event.type == "memory.recalled":
-                print(f"memory.recalled discoveries={event.payload.discovery_ids}")
-            if event.type == "agent.output" and event.payload.agent_id not in seen:
+            if event.type in {"memory.recalled", "constraint.verified", "knowledge.transferred", "agent.paused",
+                              "agent.replanned", "evaluation.completed", "run.completed"}:
+                print(f"{event.sequence:>4} {event.type} {event.payload.model_dump_json()[:220]}")
+            if (
+                event.type == "agent.output"
+                and event.payload.agent_id not in seen
+                and not event.payload.redacted_preview.startswith("init ")
+            ):
                 seen.add(event.payload.agent_id)
                 print(f"first_output agent={event.payload.agent_id} preview={event.payload.redacted_preview}")
         print(f"run_id={run_id} events={len(events)} synthetic=false")

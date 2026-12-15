@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import threading
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from unittest.mock import patch
 
@@ -46,7 +48,15 @@ def run_atomicity_probe(*, thread_count: int = 4, iterations: int = 8) -> ProbeR
         for _ in range(iterations):
             store.batch_write({"counter": 1})
 
-    with patch(f"{KVStore.__module__}.time.sleep", side_effect=synchronized_yield):
+    # Synchronize at the yield point if the candidate still has one; a candidate
+    # that dropped ``time`` entirely has no yield to line threads up on.
+    module = sys.modules[KVStore.__module__]
+    yield_point = (
+        patch.object(module.time, "sleep", side_effect=synchronized_yield)
+        if hasattr(module, "time")
+        else nullcontext()
+    )
+    with yield_point:
         threads = [threading.Thread(target=worker, daemon=True) for _ in range(thread_count)]
         for thread in threads:
             thread.start()

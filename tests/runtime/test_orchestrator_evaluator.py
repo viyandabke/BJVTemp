@@ -166,3 +166,18 @@ async def test_fix_that_keeps_yield_inside_lock_passes(tmp_path: Path) -> None:
 
     assert result.outcome.value == "passed"
     assert result.discoveries == []
+
+
+@pytest.mark.asyncio
+async def test_fix_that_drops_the_time_import_passes(tmp_path: Path) -> None:
+    candidate, workspace = _seed_workspace(tmp_path)
+    candidate = _commit_kvstore(
+        candidate,
+        workspace,
+        lambda s: s.replace("import time\n", "").replace(
+            "with self._lock:\n            revised = {key: self._data.get(key, 0) + delta for key, delta in deltas.items()}\n        time.sleep(0)\n        with self._lock:\n            self._data.update(revised)",
+            "with self._lock:\n            revised = {key: self._data.get(key, 0) + delta for key, delta in deltas.items()}\n            self._data.update(revised)",
+        ),
+    )
+    result = await InterimKVEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+    assert result.outcome.value == "passed"
