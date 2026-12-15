@@ -1,0 +1,12 @@
+{
+  "name": "slug",
+  "hidden": ["README.md", "probe.py", "predicates.json", "example_proposals.json", "workload.json"],
+  "trusted_files": ["predicates.json", "probe.py", "test_contract.py"],
+  "unit_command": ["{python}", "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_contract.py"],
+  "probe_command": ["{python}", "probe.py", "--predicate", "{key}"],
+  "proposal_context_files": ["slug.py"],
+  "objectives": {
+    "team-api": "Improve predictable slug behavior for API consumers.",
+    "team-quality": "Improve slug correctness across varied text inputs."
+  }
+}

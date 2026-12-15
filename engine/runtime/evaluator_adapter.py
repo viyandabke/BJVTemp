@@ -39,12 +39,10 @@ from engine.models import (
     ResourceRef,
 )
 from engine.ports import Workspace
+from engine.runtime.workload import WorkloadSpec, load_workload
 
-EVALUATOR_ID = "interim-kv-atomicity"
+EVALUATOR_ID = "workload-deterministic"
 EVALUATOR_VERSION = "3"
-TRUSTED_HARNESS = Path(__file__).resolve().parents[2] / "workloads" / "kvstore"
-HARNESS_FILES = ("predicates.json", "probe.py", "test_contract.py")
-UNIT_COMMAND = (sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_contract.py")
 
 
 @dataclass(frozen=True)
@@ -66,19 +64,21 @@ class InterimKVEvaluator:
         *,
         tenant_id: str = "local-tenant",
         project_id: str = "local-project",
-        repository_id: str = "kvstore-seed",
+        repository_id: str | None = None,
         timeout_seconds: float = 30,
+        workload: WorkloadSpec | str | Path = "kvstore",
     ) -> None:
+        self.workload = workload if isinstance(workload, WorkloadSpec) else load_workload(workload)
         self.tenant_id = tenant_id
         self.project_id = project_id
-        self.repository_id = repository_id
+        self.repository_id = repository_id or f"{self.workload.name}-seed"
         self.timeout_seconds = timeout_seconds
         self.evaluator_version = EVALUATOR_VERSION
         self.environment_fingerprint = (
             f"{platform.system().lower()}-{platform.machine().lower()}-py"
             f"{sys.version_info.major}.{sys.version_info.minor}"
         )
-        registry = json.loads((TRUSTED_HARNESS / "predicates.json").read_text())
+        registry = json.loads(self.workload.predicates_path.read_text())
         self._predicates = tuple(_Predicate(**item) for item in registry["predicates"])
         self._predicate_by_key = {predicate.key: predicate for predicate in self._predicates}
         self._snapshots: dict[str, _RecordedSnapshot] = {}
@@ -263,7 +263,7 @@ class InterimKVEvaluator:
         dict[str, subprocess.CompletedProcess[str]],
     ]:
         """Run the seeded harness against a scratch copy of the candidate's code."""
-        with tempfile.TemporaryDirectory(prefix="kv-eval-") as tmp:
+        with tempfile.TemporaryDirectory(prefix=f"{self.workload.name}-eval-") as tmp:
             scratch = Path(tmp) / "candidate"
             await asyncio.to_thread(
                 shutil.copytree,
@@ -271,10 +271,11 @@ class InterimKVEvaluator:
                 scratch,
                 ignore=shutil.ignore_patterns(".git", ".swarm", "__pycache__", ".pytest_cache"),
             )
-            for name in HARNESS_FILES:
-                shutil.copyfile(TRUSTED_HARNESS / name, scratch / name)
-            skipped = subprocess.CompletedProcess(list(UNIT_COMMAND), 0, "", "")
-            unit = await self._run(list(UNIT_COMMAND), scratch) if unit_tests else skipped
+            for name in self.workload.trusted_files:
+                shutil.copyfile(self.workload.root / name, scratch / name)
+            unit_command = self.workload.unit_command
+            skipped = subprocess.CompletedProcess(unit_command, 0, "", "")
+            unit = await self._run(unit_command, scratch) if unit_tests else skipped
             if unit.returncode != 0:
                 return unit, {}
             probes = {
@@ -283,31 +284,11 @@ class InterimKVEvaluator:
             }
             return unit, probes
 
-    @staticmethod
-    def _probe_command(predicate_key: str) -> list[str]:
-        return [
-            sys.executable,
-            "probe.py",
-            "--predicate",
-            predicate_key,
-            "--threads",
-            "4",
-            "--iterations",
-            "8",
-        ]
+    def _probe_command(self, predicate_key: str) -> list[str]:
+        return self.workload.probe_command(predicate_key)
 
-    @staticmethod
-    def _display_probe_command(predicate_key: str) -> list[str]:
-        return [
-            "python",
-            "probe.py",
-            "--predicate",
-            predicate_key,
-            "--threads",
-            "4",
-            "--iterations",
-            "8",
-        ]
+    def _display_probe_command(self, predicate_key: str) -> list[str]:
+        return self.workload.display_probe_command(predicate_key)
 
     async def _run(self, command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         def invoke() -> subprocess.CompletedProcess[str]:
@@ -330,8 +311,8 @@ class InterimKVEvaluator:
 
         return await asyncio.to_thread(invoke)
 
-    @staticmethod
     def _is_reproduced_counterexample(
+        self,
         predicate_key: str,
         returncode: int,
         summary: str,
@@ -342,16 +323,17 @@ class InterimKVEvaluator:
             result = json.loads(summary.splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
             return False
-        thread_count = result.get("thread_count")
-        iterations = result.get("iterations")
-        expected_total = result.get("expected_total")
-        actual_total = result.get("actual_total")
+        if result.get("predicate") != predicate_key or result.get("holds") is not False:
+            return False
+        totals = {"thread_count", "iterations", "expected_total", "actual_total"}
+        if not totals <= result.keys():
+            return True
+        thread_count = result["thread_count"]
+        iterations = result["iterations"]
         return (
-            result.get("predicate") == predicate_key
-            and result.get("atomic") is False
-            and isinstance(thread_count, int)
+            isinstance(thread_count, int)
             and isinstance(iterations, int)
-            and expected_total == thread_count * iterations
-            and isinstance(actual_total, int)
-            and actual_total < expected_total
+            and result["expected_total"] == thread_count * iterations
+            and isinstance(result["actual_total"], int)
+            and result["actual_total"] < result["expected_total"]
         )

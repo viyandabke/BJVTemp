@@ -1,0 +1,6 @@
+{
+  "predicates": [
+    {"key": "slug.idempotent", "description": "applying slugify twice has the same result as applying it once", "component": "slug.slugify"},
+    {"key": "slug.ascii_only", "description": "slugify output contains only ASCII characters", "component": "slug.slugify"}
+  ]
+}

@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         thread_count=args.threads,
         iterations=args.iterations,
     )
-    print(json.dumps({**asdict(result), "atomic": result.atomic}, sort_keys=True))
+    print(json.dumps({**asdict(result), "atomic": result.atomic, "holds": result.atomic}, sort_keys=True))
     return 0 if result.atomic else 1
 
 

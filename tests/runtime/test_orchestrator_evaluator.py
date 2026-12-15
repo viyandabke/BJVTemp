@@ -17,6 +17,7 @@ from engine.models import (
 )
 from engine.ports import Evaluator, Workspace
 from engine.runtime.evaluator_adapter import InterimKVEvaluator
+from engine.runtime.workload import load_workload
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -71,6 +72,31 @@ def _declaring(candidate: Candidate, predicate: str) -> Candidate:
         ),
     )
     return candidate.model_copy(update={"assumptions": [assumption]})
+
+
+@pytest.mark.asyncio
+async def test_slug_evaluator_reproduces_idempotence_counterexample(tmp_path: Path) -> None:
+    spec = load_workload("slug")
+    root = tmp_path / "slug-candidate"
+    spec.seed(root)
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "seed")
+    sha = _git(root, "rev-parse", "HEAD")
+    candidate = Candidate(
+        id="candidate-slug", run_id="run-slug", team_id="team-api", goal_version=1,
+        snapshot_id=f"git:{sha}", status=CandidateStatus.EVALUATING, agent_id="agent-slug",
+    )
+    candidate = _declaring(candidate, "slug.idempotent")
+    workspace = Workspace(
+        id="workspace-slug", candidate_id=candidate.id, path=root, branch="main", base_ref=sha,
+    )
+    evaluator = InterimKVEvaluator(workload=spec, timeout_seconds=10)
+
+    result = await evaluator.evaluate(candidate, workspace)
+    discovery = next(d for d in result.discoveries if d.contradicted_assumption.key == "slug.idempotent")
+
+    assert await evaluator.verify_constraint(discovery) is True
 
 
 def test_interim_evaluator_implements_port() -> None:
