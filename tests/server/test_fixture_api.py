@@ -2,10 +2,10 @@ import json
 
 from starlette.testclient import TestClient
 
-from apps.server.main import app
+from apps.server.main import create_app
 
 
-client = TestClient(app)
+client = TestClient(create_app(store=None))
 
 
 def test_health_explicitly_reports_synthetic_fixture_mode() -> None:
@@ -17,6 +17,8 @@ def test_health_explicitly_reports_synthetic_fixture_mode() -> None:
         "mode": "synthetic_fixture",
         "synthetic": True,
         "schema_version": 1,
+        "controller_attached": False,
+        "fixture_run_id": "fixture",
     }
 
 
@@ -45,3 +47,15 @@ def test_sse_replay_uses_typed_events_in_sequence_order() -> None:
 def test_unknown_run_is_not_found() -> None:
     assert client.get("/runs/missing/graph").status_code == 404
     assert client.get("/runs/missing/events").status_code == 404
+
+
+def test_fixture_graph_includes_synthetic_snapshot() -> None:
+    body = client.get("/runs/fixture/graph").json()
+    assert body["snapshot"]["synthetic"] is True
+    assert body["snapshot"]["last_sequence"] == 20
+    summary = client.get("/runs/fixture").json()
+    assert summary["status"] == "completed" and summary["synthetic"] is True
+
+
+def test_fixture_mode_rejects_mutations_without_controller() -> None:
+    assert client.post("/runs", json={"objective": "x"}).status_code == 503
