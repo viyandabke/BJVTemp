@@ -164,3 +164,22 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 .bet-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; padding:12px; }
 
 @media (max-width: 1000px) { main { flex-direction:column; } .left { width:100%; } #stage.docked { padding-right:0; } .run-form { margin-left:0; } }
+
+/* rounded containers */
+:root { --r-lg:14px; --r-md:10px; --r-sm:8px; }
+.box, .caption, #stage { border-radius:var(--r-lg); overflow:hidden; }
+#stage { overflow:hidden; }
+button, select, input:not([type=range]), textarea { border-radius:var(--r-sm); }
+.views button { border-radius:0; }
+.views button:first-child { border-radius:999px 0 0 999px; padding-left:18px; }
+.views button:last-child { border-radius:0 999px 999px 0; padding-right:18px; }
+.pill, .find-chip, #how { border-radius:999px; }
+.find-chip { padding:6px 14px; }
+#card { border-radius:var(--r-lg); }
+#how-panel { border-radius:var(--r-lg); }
+.col, .bet { border-radius:var(--r-lg); overflow:hidden; }
+.work-card { border-radius:var(--r-md); }
+.bet .verdict { border-radius:999px; padding:2px 10px; }
+#log { border-radius:0 0 var(--r-md) var(--r-md); }
+#ticks { border-radius:2px; }
+.key .sw { border-radius:5px; }
