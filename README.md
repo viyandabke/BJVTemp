@@ -142,7 +142,8 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | Snyk | ✅ Dependency issues cut from 120 to 17 by upgrading Cognee to 1.6.13 with security floors. 16 of the 17 have no fixed release (see [Security](#security-5)). |
 | Memory that learns | ✅ `POST /memory/feedback` writes confirm/correct/retract verdicts into Cognee, and `GET /memory/recall` returns them in later recalls, including after a restart. |
 | App explains its own development | ✅ The D-019 checkpoint excerpt (`data/checkpoint_01M9XTVCVFPB7C4CGA1ECSSES0.md`, ID on the first line) is loaded into Cognee. `python -m scripts.checkpoint_memory ask "..."`, run from a fresh process, recalls it with its checkpoint ID. |
-| MCP, ontology, Entire Trails | ❌ Not built. |
+| Ontology grounding | ⚠️ Partial. `engine/memory/ontology/swarm.ttl` defines our entities (Discovery, Constraint, Predicate, Candidate, Agent, Team, Evidence, Checkpoint, Decision) and relations (contradicts, relies_on, repairs, evidenced_by, recorded_in_checkpoint). It's uploaded to Cognee Cloud, and every write sends its `ontology_key`; a real grounded write was accepted and indexed. We haven't yet checked that the resulting graph nodes are typed by these classes. |
+| MCP, Entire Trails | ❌ Not built. |
 
 ---
 
@@ -253,7 +254,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
   - A failed recall returns `degraded=True` with the error, never an empty success.
 - **Limits.**
   - Recall uses Cognee's `CHUNKS` search, not graph traversal.
-  - There is no ontology and no MCP server.
+  - There is no MCP server. Writes are sent with our ontology, but we haven't checked how Cognee types the resulting nodes.
 
 ### Technical execution (25%)
 
