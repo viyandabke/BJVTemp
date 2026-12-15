@@ -12,7 +12,6 @@ const TEAM_SHAPES = [
   fromSketch([[725, 318], [885, 340], [960, 400], [958, 520], [785, 560], [567, 495], [570, 435], [660, 395], [680, 352]]),
 ];
 const EXTRA_SPOTS = [[848, 528, 104], [655, 208, 52], [560, 600, 50]];
-const FINDING_SPOTS = [[46, 640], [46, 690], [46, 740], [46, 590], [46, 540]];
 const INK = "#111";
 
 function mk(tag, attrs, parent) {
@@ -165,6 +164,7 @@ function regionFor(teamId, index) {
 export function createMapView() {
   let svg, layer = {}, raf = 0, clock = 0, dt = 0.016;
   const regions = new Map(), nodes = new Map(), finds = new Map(), links = new Map(), trails = new Map();
+  let findAnchors = new Map();
   let lead = null, leadTarget = null, freeCache = { key: null, spots: [] };
   let goalEl = null, goalCur = resample(GOAL), goalTgt = goalCur;
 
@@ -179,7 +179,6 @@ export function createMapView() {
     }
     goalEl = mk("polygon", { points: str(goalCur), fill: GOAL_GREEN.fill, "data-kind": "goal", "data-id": "goal" }, svg);
     for (const name of ["regions", "trails", "links", "nodes", "finds", "lead"]) layer[name] = mk("g", {}, svg);
-    layer.findHead = mk("text", { x: 34, y: 604, class: "find-head" }, layer.finds);
     lead = mk("line", { stroke: "#444", "stroke-width": 2.5, "pointer-events": "none", visibility: "hidden" }, layer.lead);
     container.appendChild(svg);
     // Easing is based on elapsed time, so motion is the same speed at any frame rate.
@@ -259,32 +258,12 @@ export function createMapView() {
       n.g.style.opacity = focus && !focus.has(id) ? 0.22 : 1;
     }
 
-    // findings
+    // findings live in the HTML panel (top right); the map only needs where each row is
     const liveFinds = [...state.discoveries.values()].sort((a, b) => a.order - b.order);
     const liveIds = new Set(liveFinds.map((d) => d.id));
-    layer.findHead.textContent = liveFinds.length ? "Findings" : "";
-    layer.findHead.setAttribute("y", 604 - Math.max(0, liveFinds.length - 3) * 50);
-    for (const [id, f] of finds) if (!liveIds.has(id)) { f.g.remove(); finds.delete(id); }
-    liveFinds.forEach((d, i) => {
-      let f = finds.get(d.id);
-      if (!f) {
-        const g = mk("g", { class: "find", "data-kind": "finding", "data-id": d.id }, layer.finds);
-        f = { g, ring: mk("circle", { r: 0, fill: "none", stroke: INK, "stroke-width": 2, "pointer-events": "none" }, g),
-          gem: mk("polygon", { points: "0,-12 12,0 0,12 -12,0", "stroke-width": 2.5, stroke: INK }, g),
-          t1: mk("text", { class: "find-title", x: 20, y: -1 }, g), t2: mk("text", { class: "find-sub", x: 20, y: 15 }, g), s: 0, pulse: 0 };
-        finds.set(d.id, f);
-      }
-      const spot = FINDING_SPOTS[i % FINDING_SPOTS.length];
-      f.x = spot[0] + 12; f.y = spot[1] + Math.floor(i / FINDING_SPOTS.length) * 24; f.d = d;
-      f.gem.setAttribute("fill", d.kind === "positive" ? "#fff" : INK);
-      f.gem.setAttribute("stroke-dasharray", d.verified ? "none" : "3 3");
-      f.t1.textContent = cut(findingLabel(d), 44);
-      const bits = [d.verified ? "verified" : "not verified yet"];
-      if (d.saved) bits.push("saved to memory");
-      if (d.recalled) bits.push(d.learned ? "recalled later" : "recalled from memory");
-      f.t2.textContent = bits.join(" · ");
-      f.g.style.opacity = ctx.dimFindings && !ctx.dimFindings.has(d.id) ? 0.25 : 1;
-    });
+    for (const id of [...finds.keys()]) if (!liveIds.has(id)) finds.delete(id);
+    for (const d of liveFinds) if (!finds.has(d.id)) finds.set(d.id, { x: W - 60, y: 40 });
+    for (const [id, f] of finds) { const a = findAnchors.get(id); if (a) { f.x = a[0]; f.y = a[1]; } }
 
     // lines from a finding to the work it touched
     const pairs = linksByPair(state).filter((l) => finds.has(l.discovery) && nodes.has(l.candidate));
@@ -343,12 +322,6 @@ export function createMapView() {
       n.name.setAttribute("font-size", r < 26 ? 12 : 16);
       n.cap.setAttribute("x", c.x); n.cap.setAttribute("y", c.y + r * 0.86 + 15);
     }
-    for (const f of finds.values()) {
-      f.s += (1 - f.s) * ease; f.pulse = Math.min(1, f.pulse + dt * 1.1);
-      f.g.setAttribute("transform", `translate(${f.x},${f.y})`);
-      f.gem.setAttribute("transform", `scale(${f.s.toFixed(3)})`);
-      f.ring.setAttribute("r", 12 + f.pulse * 58); f.ring.setAttribute("opacity", (1 - f.pulse).toFixed(3));
-    }
     for (const l of links.values()) {
       const a = pos(["find", l.from]), b = pos(["node", l.to]); if (!a || !b) continue;
       l.t += (1 - l.t) * slow;
@@ -379,6 +352,8 @@ export function createMapView() {
   }
 
   function setLead(target) { leadTarget = target; }
+  // Map-unit positions of each finding's row in the findings panel, so lines start there.
+  function setFindingAnchors(map) { findAnchors = map; for (const [id, a] of map) { const f = finds.get(id); if (f) { f.x = a[0]; f.y = a[1]; } } }
 
   // Live numbers for the "How is this drawn?" panel.
   function geometry() {
@@ -389,5 +364,5 @@ export function createMapView() {
     };
   }
 
-  return { mount, unmount, update, anchorOf, setLead, geometry, width: W, height: H };
+  return { mount, unmount, update, anchorOf, setLead, geometry, setFindingAnchors, width: W, height: H };
 }

@@ -289,6 +289,43 @@ function withFlip(fn) {
 
 const SIZE_TABLE = [["Proposed", 42], ["Queued", 46], ["Next in line", 55], ["Subagent working", "70%, plus 2% per output, up to 86%"],
   ["Being checked", 88], ["Passed checks", 100], ["Stopped before any subagent started", 50], ["Stopped after a subagent started", 70]];
+// The findings panel (top right of the map). Collapsible; each row opens that finding's card.
+function drawFindings(state, ctx) {
+  const box = $("findings");
+  box.hidden = app.viewName !== "map" || state.discoveries.size === 0;
+  if (box.hidden) { app.view.setFindingAnchors?.(new Map()); return; }
+  const closed = localStorage.getItem("goalmap.findings") === "closed";
+  box.classList.toggle("closed", closed);
+  box.querySelector(".fh").setAttribute("aria-expanded", String(!closed));
+  const ds = [...state.discoveries.values()].sort((a, b) => a.order - b.order);
+  box.querySelector(".count").textContent = `${ds.length}`;
+  const list = box.querySelector(".frows"); const sel = app.pinned ?? app.hover;
+  const had = new Set([...list.children].map((li) => li.dataset.id));
+  list.innerHTML = ds.map((d) => {
+    const bits = [d.verified ? "verified" : "not verified yet"];
+    if (d.saved) bits.push("saved to memory");
+    if (d.recalled) bits.push(d.learned ? "recalled later" : "recalled from memory");
+    const hits = state.links.filter((l) => l.discovery === d.id).length;
+    if (hits) bits.push(`hit ${hits} plan${hits === 1 ? "" : "s"}`);
+    const cls = [d.kind === "positive" ? "helps" : "", d.verified ? "" : "unverified", ctx.dimFindings && !ctx.dimFindings.has(d.id) ? "dim" : "",
+      sel?.kind === "finding" && sel.id === d.id ? "on" : "", had.size && !had.has(d.id) ? "fresh" : ""].filter(Boolean).join(" ");
+    return `<li data-kind="finding" data-id="${esc(d.id)}" class="${cls}"><span class="gem"></span><span><b>${esc(M.findingLabel(d))}</b><small>${esc(bits.join(" · "))}</small></span></li>`;
+  }).join("");
+  placeFindingAnchors();
+}
+// Tells the map where each finding's row is, so its lines start there (the header when collapsed).
+function placeFindingAnchors() {
+  const box = $("findings"), svg = $("view").querySelector("svg");
+  if (box.hidden || !svg || !app.view.setFindingAnchors) return;
+  const s = svg.getBoundingClientRect(), scale = s.width / app.view.width, head = box.querySelector(".fh .gem").getBoundingClientRect();
+  const closed = box.classList.contains("closed"), anchors = new Map();
+  for (const li of box.querySelectorAll("li")) {
+    const g = (closed ? head : li.querySelector(".gem").getBoundingClientRect());
+    anchors.set(li.dataset.id, [(g.left - s.left) / scale, (g.top + g.height / 2 - s.top) / scale]);
+  }
+  app.view.setFindingAnchors(anchors);
+}
+
 function drawHow(state) {
   const btn = $("how"), panel = $("how-panel");
   btn.hidden = app.viewName !== "map";
@@ -315,7 +352,9 @@ function drawHow(state) {
 
 function render() {
   const state = M.reduce(app.events.slice(0, app.cursor));
-  withFlip(() => app.view.update(state, focusFor(state)));
+  const ctx = focusFor(state);
+  withFlip(() => app.view.update(state, ctx));
+  drawFindings(state, ctx);
   drawHow(state);
   drawKey(state); drawStory(state); drawCaption(); drawTimeline(); drawLog(); drawChrome(state); drawCard(state);
   if (app.unknown.size) setConn(`Unknown event types: ${[...app.unknown].join(", ")}`, "error");
@@ -434,6 +473,17 @@ $("scrub").addEventListener("input", (e) => { stopPlay(); app.cursor = Number(e.
 $("latest").addEventListener("click", () => { stopPlay(); app.cursor = app.events.length; app.following = app.kind === "live"; render(); });
 $("log").addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; stopPlay(); app.cursor = Number(li.dataset.i) + 1; app.following = false; render(); });
 
+const POINTER_ZONES = ["view", "findings"];
+const skip = (e) => e.target.closest?.("#card, #how, #how-panel, .fh");
+POINTER_ZONES.slice(1).forEach((z) => {
+  $(z).addEventListener("mousemove", (e) => { const box = $("stage").getBoundingClientRect(); app.mouse = { x: e.clientX - box.left, y: e.clientY - box.top }; placeCard(); });
+  $(z).addEventListener("mouseover", (e) => { if (skip(e)) return; const sel = pick(e.target); if (!same(sel, app.hover)) { app.hover = sel; if (!app.pinned) render(); } });
+  $(z).addEventListener("mouseleave", () => { if (app.hover) { app.hover = null; if (!app.pinned) render(); } });
+  $(z).addEventListener("click", (e) => {
+    if (e.target.closest(".fh")) { localStorage.setItem("goalmap.findings", $("findings").classList.contains("closed") ? "open" : "closed"); render(); setTimeout(placeFindingAnchors, 320); return; }
+    const sel = pick(e.target); if (!sel) return; app.pinned = same(sel, app.pinned) ? null : sel; render();
+  });
+});
 $("view").addEventListener("mousemove", (e) => {
   const box = $("stage").getBoundingClientRect();
   app.mouse = { x: e.clientX - box.left, y: e.clientY - box.top };
@@ -468,7 +518,7 @@ $("start-form").addEventListener("submit", async (e) => {
     setCtl(`Started ${res.run_id}.`); $("run-pick").value = "live"; $("run").hidden = false; $("run").value = res.run_id; openRun(res.run_id);
   } catch (err) { setCtl(err.message.startsWith("503") ? "The runtime has no run controller attached, so it cannot start runs. Start it with scripts/demo_run.py." : err.message, true); }
 });
-window.addEventListener("resize", () => drawCard(M.reduce(app.events.slice(0, app.cursor))));
+window.addEventListener("resize", () => { placeFindingAnchors(); drawCard(M.reduce(app.events.slice(0, app.cursor))); });
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select")) return;
   if (e.key === " ") { e.preventDefault(); $("play").click(); }

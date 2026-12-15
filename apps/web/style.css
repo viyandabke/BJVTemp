@@ -83,6 +83,26 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 #how-panel th { font-weight:600; color:var(--grey); font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
 #how-panel code { font-family:Consolas, monospace; font-size:13px; }
 #how-panel .note { color:var(--grey); font-size:13px; }
+#findings { position:absolute; top:10px; right:10px; z-index:2; width:330px; max-height:calc(100% - 20px); display:flex; flex-direction:column; background:rgba(255,255,255,.94); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); border:1.5px solid var(--ink); border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.14); overflow:hidden; }
+#findings .fh { display:flex; align-items:center; gap:10px; width:100%; border:0; border-radius:0; background:transparent; font-weight:700; font-size:15px; padding:9px 14px; text-align:left; }
+#findings .fh:hover { background:#eee; color:var(--ink); }
+#findings .fh .count { font-weight:400; color:var(--grey); font-size:13.5px; }
+#findings .fh .chev { margin-left:auto; transition:transform .25s var(--ease); }
+#findings.closed .fh .chev { transform:rotate(-90deg); }
+#findings .gem { width:12px; height:12px; transform:rotate(45deg); background:var(--ink); border:2px solid var(--ink); flex:none; }
+#findings .frows { list-style:none; margin:0; padding:0; overflow:auto; border-top:1px solid var(--line); transition:max-height .3s var(--ease); max-height:60vh; }
+#findings.closed .frows { max-height:0; border-top-color:transparent; }
+#findings li { display:flex; gap:12px; align-items:flex-start; padding:9px 14px; border-bottom:1px solid var(--line); cursor:pointer; transition:background .15s, opacity .3s; }
+#findings li:last-child { border-bottom:0; }
+#findings li:hover, #findings li.on { background:#f0f0f0; }
+#findings li .gem { margin-top:5px; }
+#findings li.helps .gem { background:#fff; }
+#findings li.unverified .gem { background:#fff; border-style:dashed; }
+#findings li b { display:block; font-size:14.5px; line-height:1.25; }
+#findings li small { color:var(--grey); font-size:12.5px; }
+#findings li.dim { opacity:.3; }
+#findings li.fresh { animation:findin .9s var(--ease); }
+@keyframes findin { 0% { background:#ffe98a; } 100% { background:transparent; } }
 #card.follow { transition:opacity .15s; pointer-events:none; }
 #card h3 { margin:0 26px 4px 0; font-size:20px; overflow-wrap:anywhere; }
 #card .sub { color:#d6d6d6; font-size:14px; margin:0 0 8px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,.18); }
