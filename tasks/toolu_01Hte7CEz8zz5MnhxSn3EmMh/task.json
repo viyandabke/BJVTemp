@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Hte7CEz8zz5MnhxSn3EmMh",
+  "agent_id": "a556f58aaa4110a77",
+  "subagent_type": "general-purpose",
+  "task_description": "Core workspace: git worktree manager",
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 42878,
+    "cache_read_tokens": 365674,
+    "output_tokens": 14406,
+    "api_call_count": 9
+  },
+  "started_at": "2026-12-15T12:03:45.215722-08:00",
+  "completed_at": "2026-12-15T12:05:48.60265-08:00"
+}

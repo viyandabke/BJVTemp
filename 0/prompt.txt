@@ -1,0 +1,53 @@
+<task-notification>
+<task-id>a556f58aaa4110a77</task-id>
+<tool-use-id>toolu_01Hte7CEz8zz5MnhxSn3EmMh</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-jt-Desktop-Projects-BJVTemp/c9886348-98f4-4155-9452-b23f5b6c22d2/tasks/a556f58aaa4110a77.output</output-file>
+<status>completed</status>
+<summary>Agent "Core workspace: git worktree manager" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I built `GitWorktreeManager` and it works. The new workspace tests pass (25 passed) and the full suite passes (63 passed). Everything is in one commit on branch `core-workspace`, and nothing has been pushed or merged.
+
+**Commit:** `d2ed6f1` feat(runtime): add GitWorktreeManager implementing WorkspaceManager port
+
+**Files:**
+- `/Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core-workspace/engine/runtime/__init__.py` (empty)
+- `/Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core-workspace/engine/runtime/workspace.py`
+- `/Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core-workspace/tests/runtime/test_workspace.py`
+
+**Test commands** (run from the worktree root):
+- `/Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core/.venv/bin/python -m pytest tests/runtime -q` gives **25 passed, 0 failed**.
+- `/Users/jt/Desktop/Projects/BJVTemp/.claude/worktrees/core/.venv/bin/python -m pytest -q` gives **63 passed, 0 failed**. The only warning is pytest-asyncio's notice that `asyncio_default_fixture_loop_scope` is unset.
+
+The tests cover:
+- the Protocol check;
+- create and idempotency, including a second manager instance picking up an existing workspace;
+- 11 bad candidate ids, including `x; rm -rf /`, `../x`, `-x`, `$(id)` and one 65 characters long;
+- bad base refs: `-x`, `--output=...`, a missing ref and an empty one;
+- a `repo_root` that isn't a repo, or doesn't exist;
+- unknown workspace ids;
+- the snapshot SHA changing after edits, and a failing pre-commit hook being bypassed;
+- the diff containing committed, uncommitted and untracked changes, with a checked sha256;
+- forking a child from a parent snapshot;
+- 3 concurrent creates and 3 concurrent snapshots;
+- dispose being idempotent, keeping the branch, and allowing re-creation.
+
+**Where it goes beyond or differs from the spec:**
+- **`Workspace.base_ref` holds the resolved commit SHA**, not the ref string as passed (for example `main`). Diffs always compare against the commit the workspace started from, even if the branch moves later.
+- **Metadata on disk:** each workspace's metadata is saved as JSON under `workspaces_root/.swarm-meta/` so a restarted manager can find it. A candidate id can never be `.swarm-meta`, because ids can't start with a dot.
+- **Calling `create` again after `dispose`** re-attaches the kept `cand/&lt;id&gt;` branch rather than starting fresh.
+- **Hooks are fully off:** `core.hooksPath=/dev/null` on every git call, because `--no-verify` alone doesn't stop post-commit or post-checkout hooks. Commit signing is also turned off.
+- **Extra id rules:** besides the regex, ids containing `..`, ending in `.lock`, or ending in `.` are rejected.
+- **`repo_root` must be the repo's top level**, not a subdirectory inside it.
+- **Diff artifact:** the patch is built from a throwaway git index, so the workspace's own index is never touched. The returned `media_type` is `text/x-diff`, the `uri` is `file://...`, and it is a binary-safe patch.
+- **Lookups:** `snapshot` and `diff` on an unknown or disposed workspace raise `WorkspaceError`; `dispose` on an unknown id does nothing.
+
+**Port change requests:** none are required. One optional idea: add a `base_sha` field to `Workspace` alongside the requested `base_ref`, if the orchestrator wants to keep the original ref string.
+
+**Limitations:**
+- The docstring says it plainly: worktrees are not a security sandbox. Agents can still reach the shared `.git` and the other worktrees.
+- The per-repo lock only works within one process; there is no locking across processes.
+- Calling `create` again with a different `base_ref` for an existing candidate quietly returns the existing workspace. It doesn't raise or move it to the new base.
+- `dispose` doesn't delete the metadata file or the branch.
+- The default git timeout is 60s, configurable through `git_timeout_s`.</result>
+<usage><subagent_tokens>56849</subagent_tokens><tool_uses>9</tool_uses><duration_ms>123555</duration_ms></usage>
+</task-notification>
