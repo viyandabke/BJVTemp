@@ -41,7 +41,7 @@ from engine.models import (
 from engine.ports import Workspace
 from engine.runtime.workload import WorkloadSpec, load_workload
 
-EVALUATOR_ID = "workload-deterministic"
+EVALUATOR_ID = "interim-kv-atomicity"
 EVALUATOR_VERSION = "3"
 
 
@@ -104,7 +104,7 @@ class InterimKVEvaluator:
             summary = (probe.stdout + probe.stderr).strip()[-2000:]
             if probe.returncode == 0:
                 continue
-            if not self._is_reproduced_counterexample(predicate.key, probe.returncode, summary):
+            if not self._is_reproduced_counterexample(predicate.key, probe.returncode, probe.stdout.strip()[-2000:]):
                 return self._result(
                     candidate.id,
                     EvaluationOutcome.ERROR,
@@ -165,8 +165,8 @@ class InterimKVEvaluator:
             predicate_keys=(predicate_key,),
         )
         probe = probes[predicate_key]
-        summary = (probe.stdout + probe.stderr).strip()[-2000:]
-        return self._is_reproduced_counterexample(predicate_key, probe.returncode, summary)
+        stdout = probe.stdout.strip()[-2000:]
+        return self._is_reproduced_counterexample(predicate_key, probe.returncode, stdout)
 
     def _build_discovery(
         self,

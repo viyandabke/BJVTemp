@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -101,6 +102,33 @@ async def test_slug_evaluator_reproduces_idempotence_counterexample(tmp_path: Pa
 
 def test_interim_evaluator_implements_port() -> None:
     assert isinstance(InterimKVEvaluator(), Evaluator)
+
+
+@pytest.mark.asyncio
+async def test_probe_uses_last_stdout_json_even_with_stderr(tmp_path: Path) -> None:
+    candidate, workspace = _seed_workspace(tmp_path)
+    candidate = _declaring(candidate, "kv.batch_write.atomic")
+
+    class NoisyProbeEvaluator(InterimKVEvaluator):
+        async def _run_trusted(self, workspace_path, *, unit_tests, predicate_keys):
+            unit = subprocess.CompletedProcess(["pytest"], 0, "", "")
+            probes = {}
+            for key in predicate_keys:
+                holds = key != "kv.batch_write.atomic"
+                payload = {
+                    "predicate": key, "holds": holds, "atomic": holds,
+                    "thread_count": 4, "iterations": 8, "expected_total": 32,
+                    "actual_total": 32 if holds else 8,
+                }
+                probes[key] = subprocess.CompletedProcess(
+                    ["probe"], 0 if holds else 1, json.dumps(payload) + "\n", "diagnostic warning\n"
+                )
+            return unit, probes
+
+    result = await NoisyProbeEvaluator(timeout_seconds=10).evaluate(candidate, workspace)
+
+    assert [d.contradicted_assumption.key for d in result.discoveries] == ["kv.batch_write.atomic"]
+    assert result.evaluator_id == "interim-kv-atomicity"
 
 
 @pytest.mark.asyncio
