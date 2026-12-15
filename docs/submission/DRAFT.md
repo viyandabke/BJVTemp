@@ -10,6 +10,8 @@ The live frontier run `run-c01aaddcdae7` used real proposal and coding agents wi
 
 The reactive live run `run-a2dcbf055915` shows the other path: a deterministic counterexample was learned and persisted, affected running work paused, and a child candidate replanned with the verified constraint. In the later fresh-process run `run-ef5b1835e756`, the persisted discovery ID was recalled; pre-flight also re-verified a recalled finding and changed agent context before execution. The explicit no-memory run `run-a41cbc905fa8` completed through degraded fallback by rediscovering the contradiction and replanning.
 
+Strategies list the predicates they rely on separately from the ones they claim to repair. A repair claim never prunes work, but it is re-checked deterministically on the candidate's own snapshot (covered by a test, not yet seen in a live run).
+
 The agent seed excludes the probe, predicate registry, README, and scripted examples, so coding agents do not receive the answer key. Live state is available through the HTTP graph and control endpoints and the ordered SSE event stream.
 
 These are preliminary single-run demonstrations on a deliberately trapped workload. We do not claim measured token savings, formal soundness, or implemented Accelerate, Compose, or MAP-Elites operators.
