@@ -1,5 +1,7 @@
 # Next phase handoff: declared assumptions + frontier (written 12:58 PST by core lead)
 
+> **UPDATE 13:31 PST: read `docs/coordination/LEAD_HANDOFF_1330.md` first.** NEXT_PHASE steps A–D are done and on `main`; frontier is the launcher default.
+
 You are the next **core lead** Claude session. Read in order: this file, `docs/DIRECTION.md`,
 `docs/coordination/CORE_HANDOFF.md` (environment, rules, secret scan before push), then
 `engine/runtime/orchestrator.py`. Check `date` first. Submission 3:30 PM PST.
