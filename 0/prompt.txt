@@ -48,3 +48,7 @@ wh
 ---
 
 yes commit and push please
+
+---
+
+reduce border weight for completed stuff like P2 and I2
