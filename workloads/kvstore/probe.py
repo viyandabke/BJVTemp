@@ -1,4 +1,4 @@
-"""Deterministic counterexample for the seeded batch-write race."""
+"""Deterministic atomicity probes for the seeded key-value store."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ except ImportError:  # Supports ``python probe.py`` in a seeded repository.
 
 @dataclass(frozen=True)
 class ProbeResult:
+    predicate: str
     thread_count: int
     iterations: int
     expected_total: int
@@ -28,9 +29,16 @@ class ProbeResult:
         return self.actual_total == self.expected_total
 
 
-def run_atomicity_probe(*, thread_count: int = 4, iterations: int = 8) -> ProbeResult:
+def run_atomicity_probe(
+    *,
+    predicate: str = "kv.batch_write.atomic",
+    thread_count: int = 4,
+    iterations: int = 8,
+) -> ProbeResult:
     if thread_count < 2 or iterations < 1:
         raise ValueError("thread_count must be at least 2 and iterations must be positive")
+    if predicate not in {"kv.batch_write.atomic", "kv.increment.atomic"}:
+        raise ValueError(f"unsupported predicate: {predicate}")
 
     store = KVStore({"counter": 0})
     barrier = threading.Barrier(thread_count)
@@ -46,7 +54,10 @@ def run_atomicity_probe(*, thread_count: int = 4, iterations: int = 8) -> ProbeR
 
     def worker() -> None:
         for _ in range(iterations):
-            store.batch_write({"counter": 1})
+            if predicate == "kv.batch_write.atomic":
+                store.batch_write({"counter": 1})
+            else:
+                store.increment("counter", 1)
 
     # Synchronize at the yield point if the candidate still has one; a candidate
     # that dropped ``time`` entirely has no yield to line threads up on.
@@ -67,6 +78,7 @@ def run_atomicity_probe(*, thread_count: int = 4, iterations: int = 8) -> ProbeR
         raise RuntimeError("atomicity probe did not finish")
 
     return ProbeResult(
+        predicate=predicate,
         thread_count=thread_count,
         iterations=iterations,
         expected_total=thread_count * iterations,
@@ -76,10 +88,19 @@ def run_atomicity_probe(*, thread_count: int = 4, iterations: int = 8) -> ProbeR
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--predicate",
+        choices=("kv.batch_write.atomic", "kv.increment.atomic"),
+        default="kv.batch_write.atomic",
+    )
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--iterations", type=int, default=8)
     args = parser.parse_args(argv)
-    result = run_atomicity_probe(thread_count=args.threads, iterations=args.iterations)
+    result = run_atomicity_probe(
+        predicate=args.predicate,
+        thread_count=args.threads,
+        iterations=args.iterations,
+    )
     print(json.dumps({**asdict(result), "atomic": result.atomic}, sort_keys=True))
     return 0 if result.atomic else 1
 
