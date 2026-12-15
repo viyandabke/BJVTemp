@@ -56,3 +56,11 @@ reduce border weight for completed stuff like P2 and I2
 ---
 
 shift it to a more rounded containers
+
+---
+
+instead of numbering the what happened can you put timestamps
+
+---
+
+ok push to branch
