@@ -1,0 +1,69 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9Y241R4NM3ZB8YYKDKKR1N3",
+  "session_id": "e1a56429-c007-401e-a79c-be18cb63f3eb",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T23:55:37.379816Z",
+  "branch": "snyk-code-fixes",
+  "checkpoints_count": 1,
+  "files_touched": [
+    ".gitignore",
+    "README.md",
+    "engine/agents/claude_code.py",
+    "scripts/cognee_mcp.py",
+    "tests/agents/test_cognee_mcp_argv.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "b631b2865389",
+  "checkpoint_transcript_start": 742,
+  "transcript_lines_at_start": 742,
+  "compact_transcript_start": 88,
+  "token_usage": {
+    "input_tokens": 32,
+    "cache_creation_tokens": 24805,
+    "cache_read_tokens": 2589929,
+    "output_tokens": 14085,
+    "api_call_count": 16,
+    "subagent_tokens": {
+      "input_tokens": 22,
+      "cache_creation_tokens": 8808,
+      "cache_read_tokens": 1553823,
+      "output_tokens": 2841,
+      "api_call_count": 10
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 176,
+    "cache_creation_tokens": 152214,
+    "cache_read_tokens": 10048729,
+    "output_tokens": 54123,
+    "api_call_count": 88,
+    "subagent_tokens": {
+      "input_tokens": 60,
+      "cache_creation_tokens": 41278,
+      "cache_read_tokens": 4013763,
+      "output_tokens": 18460,
+      "api_call_count": 28
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 62,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 0,
+      "entropy": 57,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}

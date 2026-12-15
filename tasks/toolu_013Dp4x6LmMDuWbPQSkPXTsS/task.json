@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_013Dp4x6LmMDuWbPQSkPXTsS",
+  "agent_id": "a4b5e7e6568b28a11",
+  "subagent_type": "fork",
+  "task_description": "Entire Trails bonus",
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 8808,
+    "cache_read_tokens": 1553823,
+    "output_tokens": 2841,
+    "api_call_count": 10
+  },
+  "started_at": "2026-12-15T15:52:31.50701-08:00",
+  "completed_at": "2026-12-15T15:53:06.844735-08:00"
+}
