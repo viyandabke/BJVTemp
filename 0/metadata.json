@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XPXHJJBRYN925CP9VDTHKA",
+  "session_id": "d6766011-e010-40e7-9a46-80df53f4f980",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T20:40:07.247332721Z",
+  "branch": "frontend/mockups",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/frontend/mockups/01-goal-orbit.png",
+    "docs/frontend/mockups/01-goal-orbit.svg",
+    "docs/frontend/mockups/02-node-anatomy.png",
+    "docs/frontend/mockups/02-node-anatomy.svg",
+    "docs/frontend/mockups/03-discovery-ripple.png",
+    "docs/frontend/mockups/03-discovery-ripple.svg",
+    "docs/frontend/mockups/04-workspace-layout.png",
+    "docs/frontend/mockups/04-workspace-layout.svg",
+    "docs/frontend/mockups/README.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "c3374f5377be",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 62,
+    "cache_creation_tokens": 190776,
+    "cache_read_tokens": 2901434,
+    "output_tokens": 46807,
+    "api_call_count": 29
+  },
+  "redaction": {
+    "replacements": 12961,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 12961,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}
