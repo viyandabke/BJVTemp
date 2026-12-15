@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import shutil
 import subprocess
 from collections import deque
 from collections.abc import Mapping
@@ -60,6 +59,7 @@ from engine.ports import (
     WorkspaceRequest,
 )
 from engine.runtime.context import compile_context
+from engine.runtime.workload import WorkloadSpec, load_workload
 from engine.scheduler.impact import analyze_impact
 
 
@@ -187,7 +187,12 @@ class Orchestrator:
         self.agent_provider = agent_provider
         self.evaluator = evaluator
         self.artifacts_root = Path(artifacts_root)
-        self.workload_source = workload_source or Path(__file__).parents[2] / "workloads" / "kvstore"
+        evaluator_workload = getattr(evaluator, "workload", None)
+        if isinstance(evaluator_workload, WorkloadSpec):
+            self.workload = evaluator_workload
+        else:
+            self.workload = load_workload(workload_source or "kvstore")
+        self.workload_source = self.workload.root
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._runs: dict[str, _RunState] = {}
         self._event_counter = 0
@@ -201,8 +206,15 @@ class Orchestrator:
         self.predicates: dict[str, dict] = normalize_predicates(predicates)
 
     async def start_run(self, request: StartRunRequest) -> str:
-        if request.workload != "kvstore":
-            raise ValueError(f"unsupported workload: {request.workload}")
+        requested = load_workload(request.workload)
+        if requested.root != self.workload.root:
+            raise ValueError(
+                f"runtime is configured for workload {self.workload.name}, not {requested.name}"
+            )
+        if self.mode == "reactive" and requested.name != "kvstore":
+            raise ValueError(
+                f"reactive mode supports only the kvstore workload; use frontier mode for {requested.name}"
+            )
         run_id = f"run-{uuid4().hex[:12]}"
         repo_root, base_sha = await asyncio.to_thread(self._seed_repository, run_id)
         state = _RunState(request=request, repo_root=repo_root, base_sha=base_sha)
@@ -396,11 +408,12 @@ class Orchestrator:
         async with self._semaphore:
             state = self._runs[run_id]
             candidate = state.candidates[candidate_id]
+            predicate_keys = {assumption.key for assumption in candidate.assumptions} or set(self.predicates)
             query = MemoryQuery(
                 text=f"{state.request.objective} {candidate.team_id}",
                 tenant_id=state.request.tenant_id,
                 project_id=state.request.project_id,
-                component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
+                component_refs=self._component_refs(predicate_keys),
             )
             recall = await self.memory.recall(query)
             await self._emit(
@@ -430,7 +443,7 @@ class Orchestrator:
                 if prior_candidate_id:
                     model, team_task = FAST_MODEL, self._replan_task(discovery_ids or [], state)
                 else:
-                    team_task = TEAM_OBJECTIVES.get(candidate.team_id, "")
+                    team_task = self.workload.objectives.get(candidate.team_id, "")
                     name, approach = state.strategies.get(candidate.id, (None, None))
                     if name:
                         team_task = f"{team_task}\n\nYOUR STRATEGY ({name}): {approach}"
@@ -777,16 +790,20 @@ class Orchestrator:
         """One cheap, read-only proposal agent per team at the base snapshot. Never edits code."""
         proposal_id = f"propose-{team}-{run_id.removeprefix('run-')}"
         registry = "\n".join(f"- `{key}`: {spec['description']}" for key, spec in self.predicates.items())
-        source_path = state.repo_root / "kvstore.py"
-        source = source_path.read_text()[:6000] if source_path.exists() else "(not found)"
+        context_sections = []
+        for filename in self.workload.proposal_context_files:
+            source_path = state.repo_root / filename
+            source = source_path.read_text()[:6000] if source_path.is_file() else "(not found)"
+            context_sections.append(f"```\n# {filename}\n{source}\n```")
+        source_context = "\n\n".join(context_sections) or "(no proposal context files)"
         objective = (
-            f"{state.request.objective}\n\nYOUR TEAM OBJECTIVE ({team}): {TEAM_OBJECTIVES.get(team, '')}\n\n"
+            f"{state.request.objective}\n\nYOUR TEAM OBJECTIVE ({team}): {self.workload.objectives.get(team, '')}\n\n"
             "Do not edit code. Propose 2-3 genuinely different strategies for this objective. For each, "
             "declare which of these checkable predicates the strategy relies on unchanged, and which it repairs "
             "(the runtime may check them):\n"
             f"{registry or '(no registered predicates)'}\n\n"
-            "The main module is below, so you do not need to explore the repository. Write the result file "
-            f"as your first or second action.\n\n```python\n# kvstore.py\n{source}\n```"
+            "The workload context is below, so you do not need to explore the repository. Write the result file "
+            f"as your first or second action.\n\n{source_context}"
         )
         agent_id = f"agent-{proposal_id}"
         state.proposal_agents += 1
@@ -918,7 +935,9 @@ class Orchestrator:
 
     def _component_refs(self, keys: set[str] | None) -> list[ResourceRef]:
         components = sorted({self.predicates[k]["component"] for k in (keys or ()) if k in self.predicates})
-        return [ResourceRef(kind=ResourceKind.COMPONENT, id=c) for c in components or ["kvstore.batch_write"]]
+        if not components and self.mode != "frontier":
+            components = ["kvstore.batch_write"]
+        return [ResourceRef(kind=ResourceKind.COMPONENT, id=c) for c in components]
 
     def _summary(self, state: _RunState) -> str:
         if self.mode != "frontier":
@@ -946,6 +965,10 @@ class Orchestrator:
         )
 
     async def _ingest_sources_once(self, request: StartRunRequest) -> None:
+        # These historical fixtures describe the original kvstore demo. Other workloads must not
+        # receive that domain-specific context through recall.
+        if self.workload.name != "kvstore":
+            return
         async with self._source_lock:
             if self._sources_ingested:
                 return
@@ -968,8 +991,13 @@ class Orchestrator:
             self._sources_ingested = True
 
     def _scope(
-        self, request: StartRunRequest, snapshot_id: str, component: str = "kvstore.batch_write"
+        self, request: StartRunRequest, snapshot_id: str, component: str | None = None
     ) -> ApplicabilityScope:
+        if component is None:
+            component = next(
+                (spec["component"] for spec in self.predicates.values()),
+                self.workload.name,
+            )
         return ApplicabilityScope(
             tenant_id=request.tenant_id,
             project_id=request.project_id,
@@ -1076,10 +1104,7 @@ class Orchestrator:
 
     def _seed_repository(self, run_id: str) -> tuple[Path, str]:
         root = self.artifacts_root / run_id / "seed"
-        shutil.copytree(self.workload_source, root, ignore=shutil.ignore_patterns(
-            "__pycache__", ".pytest_cache", "README.md", "probe.py",  # no answer key for agents
-            "predicates.json", "example_proposals.json",  # rendered into prompts by the orchestrator only
-        ))
+        self.workload.seed(root)
         commands = (
             ["git", "init", "-q", "-b", "main"],
             ["git", "add", "-A"],

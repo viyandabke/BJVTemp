@@ -71,12 +71,15 @@ def build_runtime(
     db: Path | None = None,
     mode: str = "reactive",
     proposals: Path | None = None,
+    workload: str | Path = "kvstore",
 ):
     """Compose the live runtime. Returns (store, memory, controller)."""
     from engine.runtime.evaluator_adapter import InterimKVEvaluator
     from engine.runtime.orchestrator import Orchestrator, load_proposals
+    from engine.runtime.workload import load_workload
 
     artifacts.mkdir(parents=True, exist_ok=True)
+    workload_spec = load_workload(workload)
     store = SQLiteEventStore(db or artifacts / "events.sqlite")
     memory = build_memory(no_memory, artifacts)
     controller = Orchestrator(
@@ -84,8 +87,9 @@ def build_runtime(
         workspace_manager=GitWorktreeManager(artifacts / "workspaces", artifacts / "workspace-artifacts"),
         memory=memory,
         agent_provider=ClaudeCodeProvider(),
-        evaluator=InterimKVEvaluator(timeout_seconds=30),
+        evaluator=InterimKVEvaluator(timeout_seconds=30, workload=workload_spec),
         artifacts_root=artifacts / "runs",
+        workload_source=workload_spec.root,
         max_concurrency=max_concurrency,
         mode=mode,
         proposals=load_proposals(proposals) if proposals else None,
@@ -98,6 +102,7 @@ def build_request(args: argparse.Namespace) -> StartRunRequest:
         objective=args.objective,
         team_ids=[t.strip() for t in args.teams.split(",") if t.strip()],
         project_id=args.project,
+        workload=args.workload,
         budget=Budget(
             turn_limit=args.turn_limit,
             wall_clock_seconds=args.wall_clock,
@@ -114,8 +119,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--db", type=Path, default=None, help="event DB (default: <artifacts>/events.sqlite)")
     p.add_argument("--start", action="store_true", help="start one run when the server boots")
     p.add_argument("--objective", default=DEFAULT_OBJECTIVE)
-    p.add_argument("--teams", default="team-infra,team-performance")
+    p.add_argument("--teams", default=None, help="comma-separated team IDs (default: workload objectives)")
     p.add_argument("--project", default="local-project")
+    p.add_argument("--workload", default="kvstore", help="workload name or path (default: kvstore)")
     p.add_argument("--no-memory", action="store_true")
     p.add_argument("--max-concurrency", type=int, default=None, help="default 3 (reactive) / 2 (frontier)")
     p.add_argument("--mode", choices=["reactive", "frontier"], default="frontier",
@@ -125,6 +131,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--wall-clock", type=float, default=240.0, help="per-agent seconds")
     p.add_argument("--usd-limit", type=float, default=0.50, help="per-agent USD")
     args = p.parse_args(argv)
+    if args.teams is None:
+        from engine.runtime.workload import load_workload
+
+        workload_spec = load_workload(args.workload)
+        args.teams = (
+            "team-infra,team-performance"
+            if workload_spec.name == "kvstore"
+            else ",".join(workload_spec.objectives)
+        )
     if args.proposals and args.mode != "frontier":
         p.error("--proposals requires --mode frontier")
     if args.max_concurrency is None:
@@ -137,7 +152,7 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     store, memory, controller = build_runtime(
         args.artifacts, no_memory=args.no_memory, max_concurrency=args.max_concurrency, db=args.db,
-        mode=args.mode, proposals=args.proposals,
+        mode=args.mode, proposals=args.proposals, workload=args.workload,
     )
     app = create_app(store=store, controller=controller)
 
