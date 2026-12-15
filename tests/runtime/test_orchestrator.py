@@ -122,7 +122,10 @@ async def test_queued_cognee_write_still_emits_memory_persisted_and_team_tasks(t
     types = [event.type for event in await store.list(run_id)]
 
     assert "memory.persisted" in types
-    assert ".swarm/" in (tmp_path / "artifacts" / run_id / "seed" / ".gitignore").read_text()
+    seed = tmp_path / "artifacts" / run_id / "seed"
+    assert ".swarm/" in (seed / ".gitignore").read_text()
+    assert not (seed / "probe.py").exists() and not (seed / "README.md").exists()
+    assert "trap" not in (seed / "kvstore.py").read_text().lower()
     infra = next(r for r in provider.requests.values() if r.team_id == "team-infra")
     perf = next(r for r in provider.requests.values() if r.team_id == "team-performance" and not r.revised_constraints)
     replan = next(r for r in provider.requests.values() if r.revised_constraints)

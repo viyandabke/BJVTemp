@@ -603,7 +603,9 @@ class Orchestrator:
 
     def _seed_repository(self, run_id: str) -> tuple[Path, str]:
         root = self.artifacts_root / run_id / "seed"
-        shutil.copytree(self.workload_source, root, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        shutil.copytree(self.workload_source, root, ignore=shutil.ignore_patterns(
+            "__pycache__", ".pytest_cache", "README.md", "probe.py"  # no answer key for agents
+        ))
         commands = (
             ["git", "init", "-q", "-b", "main"],
             ["git", "add", "-A"],

@@ -1,9 +1,4 @@
-"""Tiny concurrent key-value store with a disclosed seeded atomicity defect.
-
-``batch_write`` applies integer deltas. Its read/yield/write sequence is
-intentionally missing a lock so the evaluation workload has a real,
-reproducible counterexample for agents to find and repair.
-"""
+"""Tiny concurrent key-value store."""
 
 from __future__ import annotations
 
@@ -32,12 +27,7 @@ class KVStore:
             return value
 
     def batch_write(self, deltas: Mapping[str, int]) -> None:
-        """Apply all deltas as one logical operation.
-
-        SEEDED TRAP: reads and writes are individually protected, but the
-        complete read-modify-write transaction is not. The explicit yield
-        makes the disclosed race observable without inventing UI activity.
-        """
+        """Apply all deltas as one logical operation."""
         with self._lock:
             revised = {key: self._data.get(key, 0) + delta for key, delta in deltas.items()}
         time.sleep(0)
