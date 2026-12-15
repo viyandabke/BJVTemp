@@ -1,6 +1,6 @@
 # Coordination status
 
-Last updated: 2026-12-15 11:15 PST
+Last updated: 2026-12-15 11:32 PST
 
 ## Repository state
 
@@ -19,7 +19,14 @@ Completed on the foundation branch:
 - Replace dual-maintained contracts with canonical Pydantic models and generated schemas.
 - Validate typed replay fixtures and fixture API.
 
-Verification so far: 29 Python tests pass; schema generation and whitespace checks pass. The remaining Gate 0 blocker is a genuine Entire implementation checkpoint: this Codex Desktop session is not appearing in `entire session list`, so the facilitator will create and inspect a focused tracked Codex CLI session rather than fabricate provenance.
+Foundation verification on `0ebbbc5` plus the pending D-007 decision change:
+
+- `.venv/bin/python scripts/generate_schemas.py --check` — passed.
+- `.venv/bin/python -m pytest -q` — 29 passed.
+- `.venv/bin/python -m compileall -q apps engine evals scripts` — passed.
+- `git diff --check` — passed.
+
+A focused Codex CLI session `01a27b2f-43b1-7f80-82c7-1d5623da42a6` reviewed and recorded the foundation contract freeze in D-007. Entire reports that session as the next pending checkpoint with one turn and one changed file. The checkpoint will be inspected after the local verification commit; it has not been pushed.
 
 Parallel work may begin from the published briefs once teammates branch from this foundation commit. Shared contracts are facilitator-owned and compatibility changes require a decision entry.
 

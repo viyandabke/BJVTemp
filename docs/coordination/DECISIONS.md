@@ -37,3 +37,9 @@ Normalize the downloaded scaffold into the repository root. Preserve the pre-imp
 **Status:** accepted
 
 Use the concurrent key-value-store trap as an evaluation environment while keeping scheduler, memory, event, and agent interfaces domain-agnostic.
+
+## D-007 — Foundation contract freeze
+
+**Status:** accepted
+
+Foundation commit observed: `0ebbbc5df23d1594d3ce0f1cf5df5654e850e46f` (`0ebbbc5`, `docs: publish parallel workstream briefs`). Pydantic models and the discriminated `RuntimeEvent` union are now the shared source of truth. Generated schemas and fixtures must not be hand-edited. Evaluation and frontend work may begin against these contracts. Compatibility-breaking changes require a decision entry and coordination with every consumer. This freeze covers shared contracts, not unfinished runtime features.
