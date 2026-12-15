@@ -1,16 +1,130 @@
-from engine.contracts import Candidate, Discovery
+from __future__ import annotations
 
-def affected_candidates(candidates: list[Candidate], discovery: Discovery) -> tuple[set[str],set[str]]:
-    """Starter exact matcher. Returns directly contradicted and downstream reassessment IDs.
-    Caller must independently verify evidence, authorize scope, and enforce safe transitions.
-    """
-    a = discovery.contradicted_assumption
-    if not discovery.verified or a is None or not a.scope:
-        return set(),set()
-    direct = {c.id for c in candidates if any(x.key == a.key and x.value == a.value and x.scope == a.scope for x in c.assumptions)}
-    reached = set(direct)
-    while True:
-        nxt = reached | {c.id for c in candidates if reached.intersection(c.depends_on)}
-        if nxt == reached:
-            return direct, reached - direct
-        reached = nxt
+from collections import deque
+from dataclasses import dataclass
+from typing import Sequence
+
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import InvalidVersion, Version
+
+from engine.models import (
+    ApplicabilityScope,
+    Candidate,
+    DependencyKind,
+    Discovery,
+    DiscoveryKind,
+    DiscoveryStatus,
+    ResourceKind,
+)
+
+
+@dataclass(frozen=True)
+class ImpactAnalysis:
+    direct_candidate_ids: list[str]
+    downstream_candidate_ids: list[str]
+    dependency_paths: dict[str, list[str]]
+
+
+def _version_matches(requirement: str, actual: str) -> bool:
+    try:
+        if requirement.startswith(("<", ">", "=", "!", "~")):
+            return Version(actual) in SpecifierSet(requirement)
+        return Version(actual) == Version(requirement)
+    except (InvalidSpecifier, InvalidVersion):
+        return False
+
+
+def _scope_applies(discovery: ApplicabilityScope, candidate: ApplicabilityScope) -> bool:
+    if (
+        discovery.tenant_id != candidate.tenant_id
+        or discovery.project_id != candidate.project_id
+        or discovery.repository_id != candidate.repository_id
+    ):
+        return False
+
+    for field_name in ("goal_version", "environment_fingerprint", "evaluator_version"):
+        expected = getattr(discovery, field_name)
+        if expected is not None and getattr(candidate, field_name) != expected:
+            return False
+
+    if discovery.snapshot_id is not None and (
+        candidate.snapshot_id != discovery.snapshot_id
+        and discovery.snapshot_id not in candidate.snapshot_ancestor_ids
+    ):
+        return False
+
+    for dependency, requirement in discovery.dependency_versions.items():
+        actual = candidate.dependency_versions.get(dependency)
+        if actual is None or not _version_matches(requirement, actual):
+            return False
+
+    candidate_components = {(ref.kind, ref.id) for ref in candidate.component_refs}
+    if any((ref.kind, ref.id) not in candidate_components for ref in discovery.component_refs):
+        return False
+
+    return True
+
+
+def _same_predicate(discovery: Discovery, candidate: Candidate) -> bool:
+    predicate = discovery.contradicted_assumption
+    if predicate is None:
+        return False
+    return any(
+        assumption.key == predicate.key
+        and assumption.operator == predicate.operator
+        and assumption.expected_value == predicate.expected_value
+        and _scope_applies(discovery.applicability, assumption.applicability)
+        for assumption in candidate.assumptions
+    )
+
+
+def analyze_impact(
+    candidates: Sequence[Candidate],
+    discovery: Discovery,
+) -> ImpactAnalysis:
+    if (
+        discovery.kind is not DiscoveryKind.NEGATIVE
+        or discovery.status is not DiscoveryStatus.VERIFIED
+        or discovery.contradicted_assumption is None
+        or not discovery.evidence
+    ):
+        return ImpactAnalysis([], [], {})
+
+    direct = sorted(candidate.id for candidate in candidates if _same_predicate(discovery, candidate))
+    direct_set = set(direct)
+
+    reverse_dependencies: dict[str, set[str]] = {}
+    candidate_ids = {candidate.id for candidate in candidates}
+    for candidate in candidates:
+        for edge in candidate.dependency_edges:
+            if (
+                edge.kind is DependencyKind.REQUIRES
+                and edge.producer.kind is ResourceKind.CANDIDATE
+                and edge.producer.id in candidate_ids
+            ):
+                reverse_dependencies.setdefault(edge.producer.id, set()).add(candidate.id)
+
+    paths: dict[str, list[str]] = {candidate_id: [candidate_id] for candidate_id in direct}
+    queue = deque(direct)
+    visited = set(direct)
+    while queue:
+        producer_id = queue.popleft()
+        for consumer_id in sorted(reverse_dependencies.get(producer_id, set())):
+            if consumer_id in visited:
+                continue
+            visited.add(consumer_id)
+            paths[consumer_id] = [*paths[producer_id], consumer_id]
+            queue.append(consumer_id)
+
+    downstream = sorted(visited - direct_set)
+    return ImpactAnalysis(direct, downstream, {key: paths[key] for key in sorted(paths)})
+
+
+def affected_candidates(
+    candidates: list[Candidate],
+    discovery: Discovery,
+) -> tuple[set[str], set[str]]:
+    """Compatibility wrapper for the original scaffold interface."""
+
+    result = analyze_impact(candidates, discovery)
+    return set(result.direct_candidate_ids), set(result.downstream_candidate_ids)
