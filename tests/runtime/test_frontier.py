@@ -252,9 +252,11 @@ def test_demo_run_frontier_flags() -> None:
 
     args = demo_run.parse_args(["--mode", "frontier", "--proposals", str(EXAMPLE)])
     assert (args.mode, args.max_concurrency, args.proposals) == ("frontier", 2, EXAMPLE)
-    assert demo_run.parse_args([]).mode == "reactive" and demo_run.parse_args([]).max_concurrency == 3
+    # Frontier is the launcher default since 13:30 (live smoke run-c01aaddcdae7 passed); reactive stays available.
+    assert demo_run.parse_args([]).mode == "frontier" and demo_run.parse_args([]).max_concurrency == 2
+    assert demo_run.parse_args(["--mode", "reactive"]).max_concurrency == 3
     with pytest.raises(SystemExit):
-        demo_run.parse_args(["--proposals", str(EXAMPLE)])
+        demo_run.parse_args(["--mode", "reactive", "--proposals", str(EXAMPLE)])
 
 
 @pytest.mark.asyncio

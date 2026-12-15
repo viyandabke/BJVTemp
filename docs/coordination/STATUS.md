@@ -4,7 +4,7 @@ Last updated: 2026-12-15 12:15 PST (core lead)
 
 ## Frontier mode, live (13:29 PST, core lead)
 
-On `main` at `5a32188`, behind `--mode frontier`. The default is still `reactive` (`demo-safe` behavior).
+On `main`. Since 13:30, frontier is the default for `scripts/demo_run.py`; `--mode reactive` gives the `demo-safe` behavior.
 
 - **`run-c01aaddcdae7`** (live proposals, live execution, Cognee on, `synthetic=false`): two haiku proposal agents
   declared 6 strategies. 3 relied on `kv.batch_write.atomic` (infra `single-lock-transfer`, infra `batch-write-transfer`,
