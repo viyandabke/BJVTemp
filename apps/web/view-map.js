@@ -141,6 +141,10 @@ export function createMapView() {
       const share = doneAll ? i.done / doneAll : 0;
       const area = Math.PI * G * G * fill * (finished ? 1 / n + 0.15 : share);
       i.r = Math.max(14, Math.sqrt(area / Math.PI));
+      // In-progress work: each running agent adds its progress as a translucent margin.
+      const partial = i.mine.filter((c) => !gone(c) && look(state, c) === "working").reduce((x, c) => x + progress(state, c), 0);
+      const unit = (Math.PI * G * G * 0.9) / liveTotal;
+      i.rp = finished ? i.r : Math.sqrt((Math.PI * i.r * i.r + partial * unit) / Math.PI);
       i.cr = i.q ? s * 1.05 * Math.sqrt(i.q) + s : 0;
       const out = i.r + i.cr + s + 14;
       i.qx = i.cx + Math.cos(i.a) * out; i.qy = i.cy + Math.sin(i.a) * out;
@@ -172,6 +176,9 @@ export function createMapView() {
         regionEls.set(i.t, r);
       }
       r.style.d = `path("${blob(i.cx, i.cy, i.r, hash(i.t), 0.07)}")`;
+      let rp = regionEls.get(`${i.t}|p`);
+      if (!rp) { rp = el("path", { class: "sp-partial", fill: teamColour(state, i.t).fill }, regions); regions.insertBefore(rp, regions.firstChild); regionEls.set(`${i.t}|p`, rp); }
+      rp.style.d = `path("${blob(i.cx, i.cy, Math.max(i.rp, i.r), hash(i.t), 0.07)}")`;
       r.classList.toggle("dim", Boolean(ctx.focus && !i.mine.some((c) => ctx.focus.has(c.id))));
       let lb = labelEls.get(i.t);
       if (!lb) { lb = el("text", { class: "sp-team" }, labels); labelEls.set(i.t, lb); }
@@ -180,7 +187,7 @@ export function createMapView() {
       lb.style.fill = teamColour(state, i.t).dark;
       i.idx = idx;
     });
-    for (const [k, r] of regionEls) if (!seen.has(k)) { r.remove(); regionEls.delete(k); labelEls.get(k)?.remove(); labelEls.delete(k); }
+    for (const [k, r] of regionEls) if (!seen.has(k.split("|")[0])) { r.remove(); regionEls.delete(k); labelEls.get(k)?.remove(); labelEls.delete(k); }
 
     // ---- agents and floating work ----
     anchors = new Map();

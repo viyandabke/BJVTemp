@@ -407,3 +407,5 @@ main { display:flex; gap:24px; padding:20px; align-items:flex-start; }
 .space-tools button { padding:2px 10px; font-size:16px; border-right-width:0; }
 .space-tools button:last-child { border-right-width:2px; font-size:13px; }
 .sp-region { fill-opacity:.78; }
+.sp-region { fill-opacity:.95; }
+.sp-partial { fill-opacity:.32; stroke:none; transition:d .9s var(--ease); pointer-events:none; }
