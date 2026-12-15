@@ -1,0 +1,14 @@
+{
+  "predicates": [
+    {
+      "key": "kv.batch_write.atomic",
+      "description": "concurrent batch_write calls never lose an update",
+      "component": "kvstore.batch_write"
+    },
+    {
+      "key": "kv.increment.atomic",
+      "description": "concurrent increment calls never lose an update",
+      "component": "kvstore.increment"
+    }
+  ]
+}

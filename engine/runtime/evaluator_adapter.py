@@ -41,11 +41,17 @@ from engine.models import (
 from engine.ports import Workspace
 
 EVALUATOR_ID = "interim-kv-atomicity"
-EVALUATOR_VERSION = "2"
+EVALUATOR_VERSION = "3"
 TRUSTED_HARNESS = Path(__file__).resolve().parents[2] / "workloads" / "kvstore"
-HARNESS_FILES = ("probe.py", "test_contract.py")
+HARNESS_FILES = ("predicates.json", "probe.py", "test_contract.py")
 UNIT_COMMAND = (sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_contract.py")
-PROBE_COMMAND = (sys.executable, "probe.py", "--threads", "4", "--iterations", "8")
+
+
+@dataclass(frozen=True)
+class _Predicate:
+    key: str
+    description: str
+    component: str
 
 
 @dataclass(frozen=True)
@@ -72,20 +78,104 @@ class InterimKVEvaluator:
             f"{platform.system().lower()}-{platform.machine().lower()}-py"
             f"{sys.version_info.major}.{sys.version_info.minor}"
         )
+        registry = json.loads((TRUSTED_HARNESS / "predicates.json").read_text())
+        self._predicates = tuple(_Predicate(**item) for item in registry["predicates"])
+        self._predicate_by_key = {predicate.key: predicate for predicate in self._predicates}
         self._snapshots: dict[str, _RecordedSnapshot] = {}
 
     async def evaluate(self, candidate, workspace: Workspace) -> EvaluationResult:
-        unit, probe = await self._run_trusted(workspace.path, unit_tests=True)
+        unit, probes = await self._run_trusted(
+            workspace.path,
+            unit_tests=True,
+            predicate_keys=tuple(self._predicate_by_key),
+        )
         if unit.returncode != 0:
-            return self._result(candidate.id, EvaluationOutcome.FAILED, [], [])
+            return self._result(
+                candidate.id,
+                EvaluationOutcome.FAILED,
+                [],
+                [],
+                unit_tests_passed=False,
+            )
 
+        counterexamples: list[tuple[_Predicate, str]] = []
+        for predicate in self._predicates:
+            probe = probes[predicate.key]
+            summary = (probe.stdout + probe.stderr).strip()[-2000:]
+            if probe.returncode == 0:
+                continue
+            if not self._is_reproduced_counterexample(predicate.key, probe.returncode, summary):
+                return self._result(
+                    candidate.id,
+                    EvaluationOutcome.ERROR,
+                    [],
+                    [],
+                    unit_tests_passed=True,
+                )
+            counterexamples.append((predicate, summary))
+
+        evidence: list[Evidence] = []
+        discoveries: list[Discovery] = []
+        for predicate, summary in counterexamples:
+            discovery_evidence, discovery = self._build_discovery(
+                candidate=candidate,
+                workspace=workspace,
+                predicate=predicate,
+                summary=summary,
+            )
+            evidence.append(discovery_evidence)
+            discoveries.append(discovery)
+
+        declared_keys = {assumption.key for assumption in candidate.assumptions}
+        contradicted_keys = {
+            discovery.contradicted_assumption.key
+            for discovery in discoveries
+            if discovery.contradicted_assumption is not None
+        }
+        outcome = (
+            EvaluationOutcome.FAILED
+            if declared_keys & contradicted_keys
+            else EvaluationOutcome.PASSED
+        )
+        return self._result(
+            candidate.id,
+            outcome,
+            evidence,
+            discoveries,
+            unit_tests_passed=True,
+        )
+
+    async def verify_constraint(self, discovery: Discovery) -> bool:
+        if (
+            discovery.kind != DiscoveryKind.NEGATIVE
+            or discovery.status != DiscoveryStatus.PROPOSED
+            or discovery.contradicted_assumption is None
+            or not discovery.evidence
+        ):
+            return False
+        predicate_key = discovery.contradicted_assumption.key
+        if predicate_key not in self._predicate_by_key:
+            return False
+        recorded = self._snapshots.get(discovery.id)
+        if recorded is None or not await self._matches_snapshot(recorded):
+            return False
+        _, probes = await self._run_trusted(
+            recorded.workspace_path,
+            unit_tests=False,
+            predicate_keys=(predicate_key,),
+        )
+        probe = probes[predicate_key]
         summary = (probe.stdout + probe.stderr).strip()[-2000:]
-        if probe.returncode == 0:
-            return self._result(candidate.id, EvaluationOutcome.PASSED, [], [])
+        return self._is_reproduced_counterexample(predicate_key, probe.returncode, summary)
 
-        if not self._is_reproduced_counterexample(probe.returncode, summary):
-            return self._result(candidate.id, EvaluationOutcome.ERROR, [], [])
-
+    def _build_discovery(
+        self,
+        *,
+        candidate,
+        workspace: Workspace,
+        predicate: _Predicate,
+        summary: str,
+    ) -> tuple[Evidence, Discovery]:
         scope = ApplicabilityScope(
             tenant_id=self.tenant_id,
             project_id=self.project_id,
@@ -97,12 +187,12 @@ class InterimKVEvaluator:
             snapshot_id=f"git:{workspace.base_ref.removeprefix('git:')}",
             environment_fingerprint=self.environment_fingerprint,
             evaluator_version=EVALUATOR_VERSION,
-            component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id="kvstore.batch_write")],
+            component_refs=[ResourceRef(kind=ResourceKind.COMPONENT, id=predicate.component)],
         )
         evidence = Evidence(
             id=f"evidence-{uuid4().hex}",
             kind=EvidenceKind.TEST_RESULT,
-            source_ref="command:python probe.py --threads 4 --iterations 8",
+            source_ref=f"command:{' '.join(self._display_probe_command(predicate.key))}",
             snapshot_id=candidate.snapshot_id,
             environment_fingerprint=self.environment_fingerprint,
             captured_at=datetime.now(UTC),
@@ -111,7 +201,7 @@ class InterimKVEvaluator:
         )
         assumption = Assumption(
             id=f"assumption-{uuid4().hex}",
-            key="kv.batch_write.atomic",
+            key=predicate.key,
             operator="eq",
             expected_value=True,
             applicability=scope,
@@ -120,7 +210,7 @@ class InterimKVEvaluator:
             id=f"discovery-{uuid4().hex}",
             kind=DiscoveryKind.NEGATIVE,
             status=DiscoveryStatus.PROPOSED,
-            summary="Deterministic lost update disproves atomic batch_write",
+            summary=f"Deterministic counterexample contradicts {predicate.key}",
             applicability=scope,
             evidence=[evidence],
             discovered_by=ResourceRef(
@@ -134,25 +224,17 @@ class InterimKVEvaluator:
             workspace_path=workspace.path,
             commit_sha=candidate.snapshot_id.removeprefix("git:"),
         )
-        return self._result(candidate.id, EvaluationOutcome.FAILED, [evidence], [discovery])
+        return evidence, discovery
 
-    async def verify_constraint(self, discovery: Discovery) -> bool:
-        if (
-            discovery.kind != DiscoveryKind.NEGATIVE
-            or discovery.status != DiscoveryStatus.PROPOSED
-            or discovery.contradicted_assumption is None
-            or discovery.contradicted_assumption.key != "kv.batch_write.atomic"
-            or not discovery.evidence
-        ):
-            return False
-        recorded = self._snapshots.get(discovery.id)
-        if recorded is None or not await self._matches_snapshot(recorded):
-            return False
-        _, probe = await self._run_trusted(recorded.workspace_path, unit_tests=False)
-        summary = (probe.stdout + probe.stderr).strip()[-2000:]
-        return self._is_reproduced_counterexample(probe.returncode, summary)
-
-    def _result(self, candidate_id, outcome, evidence, discoveries) -> EvaluationResult:
+    def _result(
+        self,
+        candidate_id,
+        outcome,
+        evidence,
+        discoveries,
+        *,
+        unit_tests_passed: bool,
+    ) -> EvaluationResult:
         return EvaluationResult(
             id=f"evaluation-{uuid4().hex}",
             candidate_id=candidate_id,
@@ -160,7 +242,7 @@ class InterimKVEvaluator:
             evaluator_version=EVALUATOR_VERSION,
             environment_fingerprint=self.environment_fingerprint,
             outcome=outcome,
-            metrics={"unit_tests_passed": 1.0 if outcome != EvaluationOutcome.ERROR else 0.0},
+            metrics={"unit_tests_passed": 1.0 if unit_tests_passed else 0.0},
             evidence=evidence,
             discoveries=discoveries,
         )
@@ -171,8 +253,15 @@ class InterimKVEvaluator:
         return head.returncode == 0 and head.stdout.strip() == recorded.commit_sha and diff.returncode == 0
 
     async def _run_trusted(
-        self, workspace_path: Path, *, unit_tests: bool
-    ) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
+        self,
+        workspace_path: Path,
+        *,
+        unit_tests: bool,
+        predicate_keys: tuple[str, ...],
+    ) -> tuple[
+        subprocess.CompletedProcess[str],
+        dict[str, subprocess.CompletedProcess[str]],
+    ]:
         """Run the seeded harness against a scratch copy of the candidate's code."""
         with tempfile.TemporaryDirectory(prefix="kv-eval-") as tmp:
             scratch = Path(tmp) / "candidate"
@@ -187,8 +276,38 @@ class InterimKVEvaluator:
             skipped = subprocess.CompletedProcess(list(UNIT_COMMAND), 0, "", "")
             unit = await self._run(list(UNIT_COMMAND), scratch) if unit_tests else skipped
             if unit.returncode != 0:
-                return unit, skipped
-            return unit, await self._run(list(PROBE_COMMAND), scratch)
+                return unit, {}
+            probes = {
+                key: await self._run(self._probe_command(key), scratch)
+                for key in predicate_keys
+            }
+            return unit, probes
+
+    @staticmethod
+    def _probe_command(predicate_key: str) -> list[str]:
+        return [
+            sys.executable,
+            "probe.py",
+            "--predicate",
+            predicate_key,
+            "--threads",
+            "4",
+            "--iterations",
+            "8",
+        ]
+
+    @staticmethod
+    def _display_probe_command(predicate_key: str) -> list[str]:
+        return [
+            "python",
+            "probe.py",
+            "--predicate",
+            predicate_key,
+            "--threads",
+            "4",
+            "--iterations",
+            "8",
+        ]
 
     async def _run(self, command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         def invoke() -> subprocess.CompletedProcess[str]:
@@ -212,15 +331,27 @@ class InterimKVEvaluator:
         return await asyncio.to_thread(invoke)
 
     @staticmethod
-    def _is_reproduced_counterexample(returncode: int, summary: str) -> bool:
+    def _is_reproduced_counterexample(
+        predicate_key: str,
+        returncode: int,
+        summary: str,
+    ) -> bool:
         if returncode != 1:
             return False
         try:
             result = json.loads(summary.splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
             return False
+        thread_count = result.get("thread_count")
+        iterations = result.get("iterations")
+        expected_total = result.get("expected_total")
+        actual_total = result.get("actual_total")
         return (
-            result.get("atomic") is False
-            and result.get("expected_total") == 32
-            and result.get("actual_total") == 8
+            result.get("predicate") == predicate_key
+            and result.get("atomic") is False
+            and isinstance(thread_count, int)
+            and isinstance(iterations, int)
+            and expected_total == thread_count * iterations
+            and isinstance(actual_total, int)
+            and actual_total < expected_total
         )
