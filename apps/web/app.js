@@ -142,6 +142,8 @@ function drawCard(state) {
   if (!markup) { card.hidden = true; stage.classList.remove("docked"); app.view.setLead(null); return; }
   card.innerHTML = (app.pinned ? '<button type="button" class="close" data-action="close" aria-label="Close">×</button>' : "") + markup;
   card.hidden = false;
+  card.classList.toggle("follow", !app.pinned);
+  if (!app.pinned) { stage.classList.remove("docked"); placeCard(); return; }
   if (app.viewName !== "map") { stage.classList.add("docked"); card.style.left = ""; card.style.right = "14px"; card.style.top = "14px"; return; }
   stage.classList.remove("docked");
   const anchor = app.view.anchorOf(sel);
@@ -152,6 +154,25 @@ function drawCard(state) {
   const top = Math.max(14, Math.min((anchor ? anchor[1] * scale : 60) - 110, sh - ch - 14));
   card.style.right = ""; card.style.left = `${left}px`; card.style.top = `${top}px`;
   app.view.setLead(anchor ? { sel, x: (right ? left : left + cw) / scale, y: (top + 60) / scale } : null);
+}
+
+// While hovering, the card rides next to the cursor and the leader line runs
+// from the shape to the card edge nearest the cursor.
+function placeCard() {
+  const card = $("card"), stage = $("stage");
+  if (card.hidden || app.pinned || !app.mouse) return;
+  const sw = stage.clientWidth, sh = stage.clientHeight, cw = card.offsetWidth, ch = card.offsetHeight;
+  const { x: mx, y: my } = app.mouse, gap = 22;
+  const toRight = mx + gap + cw <= sw - 6;
+  const left = toRight ? mx + gap : Math.max(6, mx - gap - cw);
+  const top = Math.max(6, Math.min(my - 40, sh - ch - 6));
+  card.style.right = ""; card.style.left = `${left}px`; card.style.top = `${top}px`;
+  if (app.viewName === "map") {
+    const sel = app.hover, anchor = sel && app.view.anchorOf(sel), scale = sw / app.view.width;
+    const edgeX = toRight ? left : left + cw;
+    const edgeY = Math.max(top + 16, Math.min(my, top + ch - 16));
+    app.view.setLead(anchor ? { sel, x: edgeX / scale, y: edgeY / scale } : null);
+  }
 }
 
 // ---------- the rest of the page ----------
@@ -377,6 +398,11 @@ $("scrub").addEventListener("input", (e) => { stopPlay(); app.cursor = Number(e.
 $("latest").addEventListener("click", () => { stopPlay(); app.cursor = app.events.length; app.following = app.kind === "live"; render(); });
 $("log").addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; stopPlay(); app.cursor = Number(li.dataset.i) + 1; app.following = false; render(); });
 
+$("view").addEventListener("mousemove", (e) => {
+  const box = $("stage").getBoundingClientRect();
+  app.mouse = { x: e.clientX - box.left, y: e.clientY - box.top };
+  placeCard();
+});
 $("view").addEventListener("mouseover", (e) => {
   const sel = pick(e.target); const next = sel?.kind === "goal" ? null : sel;
   if (!same(next, app.hover)) { app.hover = next; if (!app.pinned) render(); }
