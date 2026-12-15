@@ -251,3 +251,22 @@ def test_module_app_uses_sqlite_at_swarm_db(tmp_path, monkeypatch) -> None:
     assert isinstance(store, SQLiteEventStore)
     assert (tmp_path / "nested" / "rt.db").exists()
     assert TestClient(main.app).get("/health").json()["mode"] == "live"
+
+
+def test_list_runs_newest_first() -> None:
+    store = InMemoryEventStore()
+    asyncio.run(store.append(run_started("run-old"), "k-old"))
+    asyncio.run(store.append(run_started("run-new"), "k-new"))
+    body = TestClient(create_app(store=store)).get("/runs").json()
+    assert [r["run_id"] for r in body["runs"]] == ["run-new", "run-old"]
+    assert body["runs"][0]["status"] == "running" and body["runs"][0]["synthetic"] is False
+
+
+def test_sqlite_run_ids_newest_first(tmp_path) -> None:
+    from engine.events.sqlite_store import SQLiteEventStore
+
+    store = SQLiteEventStore(tmp_path / "e.sqlite")
+    asyncio.run(store.append(run_started("run-a"), "ka"))
+    asyncio.run(store.append(run_started("run-b"), "kb"))
+    asyncio.run(store.append(candidate("run-a", "c1"), "kc"))
+    assert asyncio.run(store.run_ids()) == ["run-a", "run-b"]

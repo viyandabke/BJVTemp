@@ -487,6 +487,28 @@ function setView(name) {
 function setConn(text, kind = "") { const p = $("conn"); p.textContent = text; p.className = `pill ${kind}`; }
 function setCtl(text, error = false) { const p = $("ctl-status"); p.textContent = text; p.classList.toggle("error", error); }
 
+// Live runs come from GET /runs on the runtime. "Other run ID…" stays as a fallback
+// for runtimes that predate that endpoint.
+function liveRunOption(id, label = id) {
+  const o = document.createElement("option"); o.value = `live:${id}`; o.textContent = label; return o;
+}
+function selectLiveRun(id) {
+  const group = $("live-runs");
+  if (![...group.children].some((o) => o.value === `live:${id}`)) group.prepend(liveRunOption(id));
+  group.hidden = false; $("run-pick").value = `live:${id}`; $("run").hidden = true;
+}
+async function loadLiveRuns() {
+  const group = $("live-runs"), keep = $("run-pick").value;
+  app.api = $("api").value.trim().replace(/\/+$/, "");
+  let runs;
+  try { runs = (await getJson("/runs")).runs ?? []; } catch { return; }
+  group.replaceChildren(...runs.map((r) => liveRunOption(r.run_id,
+    `${r.run_id} · ${r.status} · ${r.event_count} events · ${(r.team_ids ?? []).length} teams`)));
+  if (keep.startsWith("live:") && ![...group.children].some((o) => o.value === keep)) group.prepend(liveRunOption(keep.slice(5)));
+  group.hidden = !group.children.length;
+  $("run-pick").value = keep;
+}
+
 async function getJson(path, options) {
   let res;
   try { res = await fetch(app.api + path, options); }
@@ -571,6 +593,7 @@ function openFromForm() {
   if (DEMOS[choice]) openDemo(choice);
   else if (choice === "sample") openSample();
   else if (choice === "fixture") openRun("fixture");
+  else if (choice.startsWith("live:")) openRun(choice.slice(5));
   else if ($("run").value.trim()) openRun($("run").value.trim());
   else { $("run").focus(); setConn("Type a run ID first", "error"); }
 }
@@ -598,6 +621,7 @@ const pick = (el) => { const t = el.closest?.("[data-kind]"); return t ? { kind:
 document.querySelectorAll(".views button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 $("how").addEventListener("click", () => { const p = $("how-panel"); p.hidden = !p.hidden; $("how").setAttribute("aria-expanded", String(!p.hidden)); $("how").textContent = p.hidden ? "How is this drawn?" : "Close"; render(); });
 $("run-pick").addEventListener("change", () => { $("run").hidden = $("run-pick").value !== "live"; if ($("run-pick").value !== "live") openFromForm(); else $("run").focus(); });
+$("api").addEventListener("change", () => loadLiveRuns());
 $("open-form").addEventListener("submit", (e) => { e.preventDefault(); openFromForm(); });
 $("play").addEventListener("click", () => {
   if (app.timer) { stopPlay(); render(); return; }
@@ -652,7 +676,7 @@ $("start-form").addEventListener("submit", async (e) => {
   app.api = $("api").value.trim().replace(/\/+$/, ""); setCtl("Starting…");
   try {
     const res = await post("/runs", { objective });
-    setCtl(`Started ${res.run_id}.`); $("run-pick").value = "live"; $("run").hidden = false; $("run").value = res.run_id; openRun(res.run_id);
+    setCtl(`Started ${res.run_id}.`); selectLiveRun(res.run_id); openRun(res.run_id); loadLiveRuns();
   } catch (err) { setCtl(err.message.startsWith("503") ? "The runtime has no run controller attached, so it cannot start runs. Start it with scripts/demo_run.py." : err.message, true); }
 });
 $("agent-pick").addEventListener("click", (e) => {
@@ -697,9 +721,9 @@ if (location.hostname === "127.0.0.1") location.replace(location.href.replace("/
 $("api").value = params.get("api") ?? "http://127.0.0.1:8000";
 app.api = $("api").value;
 const firstRun = params.get("run") ?? "demo-reroute";
-$("run-pick").value = firstRun === "sample" || firstRun === "fixture" || DEMOS[firstRun] ? firstRun : "live";
-$("run").hidden = $("run-pick").value !== "live";
-if ($("run-pick").value === "live") $("run").value = firstRun;
+if (firstRun === "sample" || firstRun === "fixture" || DEMOS[firstRun]) { $("run-pick").value = firstRun; $("run").hidden = true; }
+else selectLiveRun(firstRun);
+loadLiveRuns();
 if (params.get("how") === "1") { $("how-panel").hidden = false; $("how").textContent = "Close"; }
 setView(params.get("view") ?? localStorage.getItem("goalmap.view") ?? "map");
 openFromForm();

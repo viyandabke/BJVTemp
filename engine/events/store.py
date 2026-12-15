@@ -134,6 +134,17 @@ class BaseEventStore:
     async def latest_sequence(self, run_id: str) -> int:
         return await asyncio.to_thread(self._locked_latest, run_id)
 
+    async def run_ids(self) -> list[str]:
+        """Every run with at least one event, most recently written first."""
+        return await asyncio.to_thread(self._locked_run_ids)
+
+    def _locked_run_ids(self) -> list[str]:
+        with self._lock:
+            return self._run_ids_sync()
+
+    def _run_ids_sync(self) -> list[str]:
+        raise NotImplementedError
+
     def _locked_list(self, run_id: str, after_sequence: int) -> list[RuntimeEvent]:
         with self._lock:
             return self._list_sync(run_id, after_sequence)
@@ -184,3 +195,6 @@ class InMemoryEventStore(BaseEventStore):
 
     def _list_sync(self, run_id: str, after_sequence: int) -> list[RuntimeEvent]:
         return [e for e in self._events.get(run_id, []) if e.sequence > after_sequence]
+
+    def _run_ids_sync(self) -> list[str]:
+        return list(reversed(self._events))

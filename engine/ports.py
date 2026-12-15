@@ -80,6 +80,10 @@ class EventStore(Protocol):
         """0 when the run has no events."""
         ...
 
+    async def run_ids(self) -> list[str]:
+        """Every run with at least one event, most recently written first."""
+        ...
+
     def subscribe(self, run_id: str, after_sequence: int = 0) -> AsyncIterator[RuntimeEvent]:
         """Replay events after ``after_sequence`` then yield live appends, in
         order, without gaps or duplicates. Used by SSE."""

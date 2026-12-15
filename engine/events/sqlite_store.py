@@ -76,3 +76,9 @@ class SQLiteEventStore(BaseEventStore):
             (run_id, after_sequence),
         ).fetchall()
         return [self._decode(r[0]) for r in rows]
+
+    def _run_ids_sync(self) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT run_id FROM events GROUP BY run_id ORDER BY MAX(rowid) DESC"
+        ).fetchall()
+        return [r[0] for r in rows]

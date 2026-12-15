@@ -168,6 +168,17 @@ def create_app(
             "synthetic": False,
         }
 
+    @app.get("/runs")
+    async def list_runs() -> dict:
+        """Live runs in the event store, newest first, for the workspace run picker."""
+        live = require_store()
+        return {
+            "runs": [
+                _summary(run_id, project_graph(await live.list(run_id)), False)
+                for run_id in await live.run_ids()
+            ]
+        }
+
     @app.get("/runs/{run_id}")
     async def run_summary(run_id: str) -> dict:
         if run_id == FIXTURE_RUN_ID:
