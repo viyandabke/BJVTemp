@@ -26,7 +26,7 @@ Foundation verification on `0ebbbc5` plus the pending D-007 decision change:
 - `.venv/bin/python -m compileall -q apps engine evals scripts` — passed.
 - `git diff --check` — passed.
 
-A focused Codex CLI session `01a27b2f-43b1-7f80-82c7-1d5623da42a6` reviewed and recorded the foundation contract freeze in D-007. Entire reports that session as the next pending checkpoint with one turn and one changed file. The checkpoint will be inspected after the local verification commit; it has not been pushed.
+A focused Codex CLI session `01a27b2f-43b1-7f80-82c7-1d5623da42a6` reviewed and recorded the foundation contract freeze in D-007. Commit `a03a9e6` created and was inspected as Entire checkpoint `01M9XK0WYBNWPXYMD6YRT644DA`; Entire reports 0 redactions and one tracked decision file. The checkpoint has not been pushed and is not yet accessible on origin.
 
 Parallel work may begin from the published briefs once teammates branch from this foundation commit. Shared contracts are facilitator-owned and compatibility changes require a decision entry.
 
