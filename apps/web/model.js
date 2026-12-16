@@ -18,6 +18,14 @@ export const KEY_EVENTS = new Set([
 ]);
 
 const SCRIPTED = "scripted proposals, live execution";
+// Live runs before run.started carried an objective (see scripts/demo_run.py DEFAULT_OBJECTIVE).
+// Shown only as a labelled inference for live kvstore runs; never written into the event log.
+const DEMO_DEFAULT_OBJECTIVE = "Improve the kvstore service for production use. Each team follows its own team task; verified constraints override team tasks.";
+const KV_TEAMS = new Set(["team-infra", "team-performance", "team-security"]);
+export function inferredObjective(state) {
+  if (state.objective?.trim() || state.synthetic || !state.teams.length) return null;
+  return state.teams.every((t) => KV_TEAMS.has(t)) ? DEMO_DEFAULT_OBJECTIVE : null;
+}
 
 export function teamName(id) {
   const s = String(id ?? "").replace(/^team[-_]/, "").replace(/[-_]/g, " ");
@@ -239,7 +247,8 @@ export function runContext(state) {
     ].join(" · ");
   }
   return {
-    objective: state.objective?.trim() || "Objective not recorded for this run",
+    objective: state.objective?.trim()
+      || (inferredObjective(state) ? `${inferredObjective(state)} (inferred: the demo launcher's default objective; this run did not record one)` : "Objective not recorded for this run"),
     goalMeta,
     status,
     counts,
