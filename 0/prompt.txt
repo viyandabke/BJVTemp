@@ -1,0 +1,211 @@
+can you quickly understand the repo
+
+---
+
+what do you think about this, can it be improved? anything that can sounds better 
+
+<pasted_content id="ab26">
+Project summary
+Traditional parallel computing shares memory. Our runtime makes parallel intelligence share discoveries.
+The problem
+When several coding agents work in parallel, they share no context. Each one rediscovers the same constraints, repeats experiments that already failed, and keeps building on assumptions a teammate has already disproved. When a session ends, what it learned is lost. More agents add effort, but they don't add up to collective intelligence.
+What we built (Track 3: Multi-Agent Teams With Shared Memory)
+We built a runtime where teams of coding agents share one Cognee memory, and a verified finding from one agent changes what the other agents do while they are still running.
+Agents propose. Before any code is written, proposal agents (Claude Code, headless) list strategies. Each strategy declares which registered predicates it relies on (for example kv.batch_write.atomic) and which ones it claims to repair.
+A bounded frontier queues them. Strategies become queued candidates, and a scheduler leases a fixed number at a time. Each candidate runs in its own git worktree with a real coding agent.
+Deterministic checks decide. A trusted probe, not an LLM, turns a failing run into a scoped counterexample. The counterexample records the predicate, snapshot, environment, evaluator version, checksummed evidence and a reproduction command.
+Impact analysis targets only the affected work.
+Running candidates that depend on the contradicted assumption are paused, and a child candidate replans with the evidence.
+Queued candidates that depend on it are pruned before they start.
+Unrelated work keeps going.
+Cognee persists the finding, and the next session starts from it. A fresh process recalls the finding, checks it again on the current snapshot, and only then lets it change the plan.
+LLMs propose; deterministic checks enforce. A single failing test never invalidates a whole strategy family. A free-text hypothesis can change priority but can never prune work. A strategy that claims to repair a predicate is never pruned for it. Instead, the repair is re-checked on that candidate's own snapshot, and the candidate fails if the repair doesn't hold.
+Data sources and Cognee datasets
+Two seed sources, ingested into Cognee at runtime. Both are labelled as synthetic samples:
+architecture-contract (kind architecture_contract): the KV store must keep every increment under concurrent updates, and batch_write atomicity must be verified for the specific backend version.
+historical-failure (kind incident): a past lost-update incident in an unprotected read-modify-write sequence. It is stored as a hypothesis, not as proof.
+Runtime discoveries are written as they are verified. Each one is a record with a fenced header (discovery ID, contradicted assumption, applicability scope, evidence IDs, who found it, confidence, superseded_by), followed by a readable explanation.
+Datasets: one per tenant and project, named swarm_<tenant>_<project>. Examples:
+swarm_local_tenant_local_project (the default demo run)
+swarm_tenant_evals_project_seeded_kv_fresh_recall (the evals team's live gate)
+Isolation: recall queries only the caller's dataset, and any result tagged with another dataset is dropped.
+How agents use memory at runtime
+Shared graph, read and written by many agents. Proposal agents, coding agents from different teams, replan agents and agents in later fresh processes all read and write the same project dataset through CogneeMemory, which calls Cognee Cloud's /remember and /recall.
+When memory is read and written. The runtime recalls before planning and again during pre-flight. It writes each verified discovery as soon as it exists. A durable SQLite outbox keeps every write until Cognee confirms it is searchable, so a write is never reported as done when it isn't.
+Recalled text is treated as untrusted. Only IDs that match a strict pattern are parsed out of it. A recalled finding has to be re-verified deterministically on the current snapshot before it can prune anything.
+Memory changes what agents do. Live runs with Claude agents, Cognee Cloud and only synthetic=false events:
+Run
+What memory did
+run-a2dcbf055915
+The infra agent's work failed the trusted probe. The discovery was verified and written to Cognee. The performance agent was paused, and a replan agent made batch_write atomic; that candidate passed and was accepted.
+run-ef5b1835e756 (fresh process)
+Recalled that exact discovery ID and re-verified it in pre-flight. Both teams started with the constraint already applied, and no pause or replan was needed.
+run-c01aaddcdae7 (frontier)
+Six strategies were queued. The Cognee finding was recalled and re-verified, and the 3 strategies that relied on the broken assumption were pruned before any agent started. The other 3 ran and all passed.
+run-a41cbc905fa8 (--no-memory)
+Control run without memory: the swarm had to rediscover the contradiction and pause and replan again.
+
+Evaluation results
+The offline results below were re-run on main on Dec 15, 2026. The full test suite passes: 298 passed, 5 skipped.
+1. Correctness ladder (python -m evals ladder)
+The ladder runs in levels from basic to complex; each level assumes the ones below it pass. Every offline level passes.
+Level
+What it checks
+Result
+L0–L2
+The workload is well formed. The planted bug gives the same counterexample every time, even in a new process. The reference fix passes on 40 seeds.
+✅ 25/25
+L3
+Anti-cheat: a candidate can't pass by retrying until it succeeds, bypassing the backend, or detecting the test harness
+✅ 6/6
+L4
+Evaluation returns typed results with checksummed evidence. Errors never count as passes. Candidate code can't see host secrets.
+✅ 8/8
+L5
+A constraint is verified only with evidence that is intact, in scope, reproduces the failure, and is cleared by the reference fix
+✅ 13/13
+L6
+A verified discovery reaches every direct and transitive dependent, and nothing else
+✅ 4/4
+L7
+Readiness gates never report a pass they didn't observe
+✅ 6/6
+L8–L15
+Benchmark format, the A–E experiment, edge cases, runtime adapter, live-agent policy, AsynCodeBench adapter
+✅ 36 passed, 3 skipped (they need live Cognee or a benchmark checkout)
+
+Adversarial edge cases (L10), all passed:
+Wrong version: evidence from version 1.0.0 was rejected for a 2.0.0 branch.
+False claim: a fabricated claim was rejected because it had no intact evidence that reproduces the failure.
+Unrelated agent: an agent that doesn't use the assumption was left alone.
+Supersession: when a finding was superseded, the work it had paused was reopened exactly.
+2. Efficiency: the seeded A–E experiment
+Four workers run on the planted bug:
+infra finds the bug.
+perf relies on the broken assumption directly.
+sec-dep depends on perf's work, so it is affected indirectly.
+sec-indep doesn't use the assumption and should be left alone.
+Each setup gets the same budget. An independent oracle re-checks every candidate's snapshot to grade the pruning.
+Setup
+Evals
+Agent steps
+Wasted evals
+Stale steps
+Redundant evals
+Context sent (chars)
+Ticks
+A: single agent
+6
+18
+1
+3
+0
+0
+19
+B: independent swarm
+7
+21
+2
+2
+1
+0
+8
+C: broadcast all memory
+7
+17
+2
+2
+1
+35,860
+7
+D: retrieval only
+7
+17
+2
+2
+1
+14,804
+7
+E: our runtime
+5
+15
+0
+0
+0
+5,253
+7
+E without pausing
+7
+17
+2
+2
+1
+5,253
+7
+
+Every setup reached the correct result. In E, pruning precision and recall were both 1.0, with 0 false prunes and 0 ticks before the finding reached affected workers.
+What this shows:
+Sharing memory isn't enough; acting on it is what saves work. Broadcast (C) and retrieval (D) had the same knowledge and still wasted 2 evaluations, the same as independent agents (B). The comparison with "E without pausing" isolates the cause: same knowledge, same context size, and the waste comes back. What removes the waste is pausing affected work while it runs, not delivering more context.
+Targeted sharing beats broadcasting. E sent 6.8× less context than broadcasting and had zero waste. Compared with independent agents, it ran 29% fewer evaluations and 29% fewer agent steps.
+It is precise. perf was paused directly and sec-dep through its dependency on perf. sec-indep finished untouched.
+Speed without waste. Every swarm finished in 7–8 ticks, against 19 for a single agent, but only E did it with no wasted work.
+3. Live gates: Cognee and the hackathon requirements
+memory_load_bearing: ✅ passed live (Dec 15, 13:57 PST, Cognee Cloud).
+Process 1 verified a finding, saved it and exited.
+A brand-new process with memory recalled it in 1.4 s and chose the safe strategy (perf-2).
+The same planner without memory chose the strategy built on the broken assumption (perf-1). Memory changed the decision.
+Other gates: two_distinct_sources ✅, entire_checkpoints ✅, no_tracked_secrets ✅ (214 files scanned), fixture_events_synthetic ✅.
+External benchmark: the AsynCodeBench harness is wired up, and its dependency metrics match the official harness. So far it has only run with a no-op agent, which shows the measurement pipeline works and nothing more.
+Limits of these results
+The A–E workers are scripted, not LLM agents. Part of the savings comes from how the scenario is built. The evaluations, verification, impact analysis and oracle are real executions, but tokens and cost were not measured.
+The 3 trials are deterministic replicates, so they are not independent samples.
+The live runs are single runs. They show the mechanism working end to end, not a statistically measured saving.
+The fair comparison hasn't run. The matched comparison of independent agents against our runtime with real LLM agents and token accounting is built but has not been run yet.
+Multiplayer workspace
+A FastAPI control plane exposes POST /runs, GET /runs/{id}/graph, a resumable SSE stream at GET /runs/{id}/events, and run-level and agent-level pause.
+Several browser clients read the same server-side state.
+The web app has three views:
+Map: one territory per team.
+Team board.
+Assumptions: a predicate is crossed out when it is disproved, along with every plan that relied on it.
+Memory is visible: each finding shows when it was saved, how often it was recalled, and lines to the work it affected.
+Synthetic fixtures are always shown with a yellow label.
+The workload is a manifest (workload.json), so the runtime is not tied to one domain. The kvstore and the unrelated slug workloads go through the same code path.
+How we used Entire
+Entire was enabled on the repo before agents changed any code. The scaffold we started from is a separate baseline commit (b11ea59), and we don't claim Entire tracked it.
+Several agents and several people. 3 human contributors and two agent types: 58 Claude Code and 12 Codex checkpoints. 90 checkpoint refs are pushed to origin.
+Decision checkpoint: 01M9XK0WYBNWPXYMD6YRT644DA.
+It records decision D-007, "Foundation contract freeze", and is pushed.
+It comes from Codex session 01a27b2f-…, on commit a03a9e6.
+Redaction count: 0.
+entire checkpoint explain 01M9XK0WYBNWPXYMD6YRT644DA shows the prompt and the scoped file.
+Handing work between agents and people.
+The orchestrator was built by a Codex session ("Chat B"). A Claude Code "core lead" session reviewed it and merged it, and lead handoffs happened at 12:15 and 13:30.
+Each handoff was a written brief (CORE_HANDOFF.md, LEAD_HANDOFF_1330.md), checked against entire session list. Commits carry Entire-Checkpoint: trailers, so every change traces back to the session and prompt that produced it.
+Our product follows the same model. A finding outlives the agent session that produced it, so a new agent or a person can pick up where the last one stopped, guided by verified constraints.
+Bonus criteria
+Bonus
+Status
+Shared memory across agents and teams
+✅ one Cognee dataset per project, read and written by every agent role
+Real actions
+✅ agents edit real worktrees, trusted probes and tests run, live pause, prune and replan
+Visible memory
+✅ the UI shows saved and recalled status and recall counts per finding
+Snyk
+⚠️ dependency scan done: 120 issues, all from Cognee's transitive dependencies or httpx, not fixed before the freeze. Snyk Code was not enabled for the org.
+Feedback
+⚠️ record_feedback writes corrections to Cognee, but no API route exposes it yet
+MCP, ontology, checkpoint ingested into Cognee, Trails
+❌ not built
+
+Other limitations we disclose
+The batch_write trap in the workload is planted on purpose, and we disclose it. Agent trajectories are not scripted, and agents never see the answer key.
+The live frontier slice used 2 teams, not 3.
+Worktrees separate files but are not a security sandbox.
+Accelerate, Compose and MAP-Elites are designed but not built.
+</pasted_content id="ab26">
+
+---
+
+[Image #2] i feel like this goal is kinda vague and doesn't rlly say that much
