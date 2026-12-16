@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9Y33KTFBAH179M87QGMK087",
+  "session_id": "c83213f1-d7ad-45b5-867b-8f2f98cc665d",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T00:12:50.377391Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 2,
+  "files_touched": [
+    "apps/web/samples/walkthrough-swarm-scale.jsonl"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "91376b70287b",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 3299,
+    "cache_read_tokens": 505565,
+    "output_tokens": 2719,
+    "api_call_count": 6
+  },
+  "session_token_usage": {
+    "input_tokens": 36,
+    "cache_creation_tokens": 62948,
+    "cache_read_tokens": 1228181,
+    "output_tokens": 12308,
+    "api_call_count": 18
+  },
+  "redaction": {
+    "replacements": 9,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 8,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
