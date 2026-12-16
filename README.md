@@ -489,11 +489,31 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
   - Candidate code runs in a scrubbed `python -I` subprocess with a timeout, and a test checks that it can't read host secrets.
   - The `no_tracked_secrets` gate passes, and a secret scan runs before every push.
   - Recalled memory is never treated as instructions.
-- **Snyk** (see [`docs/security/SNYK.md`](docs/security/SNYK.md)).
-  - The first dependency scan found 120 issues (10 critical, 67 high), all from `cognee` 1.6.2's transitive pins or `httpx`.
-  - **Fixed down to 17.** Cognee 1.6.13 relaxed those pins, so `requirements.txt` now requires it plus security floors (pillow ≥ 13, litellm ≥ 1.108, pypdf ≥ 7.2, filelock ≥ 4.2.12, cryptography ≥ 50). `pip check` is clean and the suite passes.
-  - Of the 17 left, 16 have no fixed release (orjson, litellm, httpx and others). Gunicorn's fix (27.0.0) is blocked by Cognee's `<24` pin, and we serve with Uvicorn.
-  - Snyk Code (static analysis) at 15:47 PST: **0 high, 0 medium, 28 low**. We fixed the 3 mediums (command injection in the benchmark runner, an open redirect in the web app, tar slip in the workspace mirror). The 28 lows are path-traversal notes on local CLI, script and test paths that operators choose themselves.
+- **Snyk status.** Details in [`docs/security/SNYK.md`](docs/security/SNYK.md).
+
+  | Scan | First scan | Now | What's left |
+  |---|---|---|---|
+  | **Snyk Code** (our code, static analysis) | 3 medium | **0 high, 0 medium**, 28 low | 28 low path-traversal notes on file paths that the operator chooses when running local CLI, script and test commands. None comes from a web request. |
+  | **Snyk Open Source** (dependencies) | 120 issues: 10 critical, 67 high, 38 medium, 5 low | **17 issues**: 2 critical, 5 high, 9 medium, 1 low | 16 have no fixed release upstream. 1 (gunicorn) is blocked by Cognee's version pin. |
+
+  - **Code fixes** are in commit `d868b26`:
+    - **Command injection:** the AsynCodeBench runner uses a constant `bash -c` program and passes CLI values as positional arguments.
+    - **Open redirect:** the web app's `127.0.0.1` → `localhost` redirect is removed, and the API's CORS allowlist accepts `127.0.0.1` origins instead.
+    - **Tar slip:** every tar member is checked to stay inside the destination before extraction, and the `data` filter is still applied.
+  - **Dependency fixes.** Upgraded to Cognee 1.6.13, which relaxed the version pins that blocked the fixes. Added minimum versions in `requirements.txt`: pillow ≥ 13, litellm ≥ 1.108, pypdf ≥ 7.2, filelock ≥ 4.2.12, cryptography ≥ 50. `pip check` is clean.
+  - **What remains:**
+    - 16 issues in orjson, litellm, httpx, pillow, pyyaml, loguru and setuptools have no fixed release yet.
+    - Gunicorn's fix is in 27.0.0, but Cognee requires a version below 24. The app serves with Uvicorn and doesn't run Gunicorn or a LiteLLM proxy. This is context, not a claim that these issues can't be triggered: we haven't checked whether they can be.
+  - **Verified:**
+    - Snyk Code was rescanned at 15:47 PST and Snyk Open Source at 15:55 PST, both after the fixes.
+    - The three code fixes were reviewed, and the server and AsynCodeBench adapter tests pass on `main`.
+  - **Reproduce:**
+
+    ```bash
+    snyk code test
+    snyk test --file=requirements.txt --package-manager=pip --command=.venv/bin/python
+    ```
+
 - **Not claimed.** Git worktrees separate files, but they are not a security sandbox.
 
 ---
