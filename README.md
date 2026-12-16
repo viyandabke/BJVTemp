@@ -8,7 +8,45 @@ Groundhog is a runtime in which several teams of coding agents share one Cognee 
 
 > **Developer preview:** the runtime and the workload interface work, but the public API is not yet stable.
 
-**Contents:** [Submission](#submission) · [Project summary](#project-summary) · [Seeing it in the UI](#seeing-it-in-the-ui) · [Evaluation results](#evaluation-results) · [Judging criteria](#judging-criteria) · [Run it](#run-it) · [Repository](#repository)
+**Contents:** [The problem](#the-problem-more-agents-dont-add-up) · [Our approach](#our-approach-treat-the-goal-as-a-search-space) · [Submission](#submission) · [Project summary](#project-summary) · [Seeing it in the UI](#seeing-it-in-the-ui) · [Evaluation results](#evaluation-results) · [Judging criteria](#judging-criteria) · [Run it](#run-it) · [Repository](#repository)
+
+---
+
+## The problem: more agents don't add up
+
+Running coding agents in parallel is easy. Getting them to work as a team is not. Most swarms today are several independent agents pointed at one goal, and they don't share what they discover:
+
+- **They rediscover the same things.** One agent learns that `batch_write` isn't atomic. The others find out again on their own, each paying the full cost.
+- **They keep building on assumptions that have already been disproved.** Once a constraint is known to be false, every branch that relies on it is wasted work, and so is every branch that depends on those. Nothing tells them to stop.
+- **They pile into the same approaches.** Without a shared map of what has been tried and what has been ruled out, agents repeat experiments and leave other directions unexplored.
+- **They forget.** When a session ends, what the swarm learned ends with it, and the next session makes the same mistakes.
+
+More agents add effort, but they don't add up to collective intelligence.
+
+**Sharing everything doesn't fix this.** Broadcasting every finding to every agent is noisy and expensive, and it treats guesses as facts. In our seeded experiment, swarms that broadcast all of memory or retrieved it on demand had the same knowledge as Groundhog. They still wasted as much work as fully independent agents ([results](#2-efficiency-the-seeded-ae-experiment)).
+
+## Our approach: treat the goal as a search space
+
+Groundhog doesn't hand the goal to agents as one task. It treats the goal as a **space of possible solutions**. Teams of agents explore different parts of that space in parallel, and the runtime keeps track of what each part assumes and depends on.
+
+1. **Split the goal into candidate strategies.** Proposal agents list strategies. Each strategy declares the assumptions it **relies on**, written as registered predicates such as `kv.batch_write.atomic`, and the ones it claims to **repair**. Candidates are linked by dependency edges when one builds on another's work.
+2. **Explore in parallel, within a budget.** Candidates join a bounded frontier. Real coding agents from several teams work on them at the same time, each in its own git worktree.
+3. **Verify, don't trust.** When an agent hits a failure, a trusted probe reproduces it on the real snapshot. An LLM's say-so is never enough. Only a reproduced failure becomes a finding.
+4. **Prune along the dependencies.** The runtime matches the verified finding against the assumptions of every running and queued candidate, then follows dependency edges backwards to find everything downstream:
+   - Running work that relies on the broken assumption **pauses and replans** with the evidence.
+   - Queued work that relies on it is **pruned before it starts**.
+   - Work that depends on affected work is **paused or marked for reassessment**.
+   - Everything else **keeps going**.
+5. **Remember across sessions.** The finding goes into Cognee with its evidence and scope. The next session recalls it and verifies it again on the current code, so its dead ends are cut off before any agent starts.
+
+Knowledge isn't extra context stuffed into a prompt. It's a **control signal** that decides which work runs, pauses, or never starts.
+
+**Results at a glance** (details and limits in [Evaluation results](#evaluation-results)):
+
+- **29% fewer evaluations and 29% fewer agent steps** than independent agents, with zero wasted, stale or redundant work, in the seeded A–E experiment (scripted workers, same budget for every setup, graded by an independent oracle).
+- **6.8× less context** than broadcasting memory.
+- **Pruning precision and recall of 1.0**, with no false prunes.
+- **Live, with real Claude Code agents and Cognee Cloud:** a fresh process recalled an earlier session's finding, verified it again, and pruned 3 of 6 strategies before any agent started (`run-c01aaddcdae7`).
 
 ---
 
@@ -29,20 +67,9 @@ entire checkpoint explain 01M9XTVCVFPB7C4CGA1ECSSES0
 
 ## Project summary
 
-### The problem
+The problem and the approach are described [at the top](#the-problem-more-agents-dont-add-up). This section shows how the runtime implements them.
 
-When several coding agents work in parallel, they share no context. They duplicate work and contradict each other:
-
-- Each agent rediscovers the same constraints.
-- Agents repeat experiments that have already failed.
-- Agents keep building on an assumption a teammate has already disproved.
-- When a session ends, what it learned is lost.
-
-More agents add effort, but they don't add up to collective intelligence.
-
-### What we built
-
-A runtime in which knowledge controls execution. It doesn't just add context to prompts.
+### How it works
 
 ```mermaid
 flowchart LR
