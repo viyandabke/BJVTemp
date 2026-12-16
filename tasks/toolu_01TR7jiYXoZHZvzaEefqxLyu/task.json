@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01TR7jiYXoZHZvzaEefqxLyu",
+  "agent_id": "a8ec2e487d9617808",
+  "subagent_type": "fork",
+  "task_description": "Mermaid diagrams for README",
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 12558,
+    "cache_read_tokens": 1745174,
+    "output_tokens": 4296,
+    "api_call_count": 8
+  },
+  "started_at": "2026-12-15T16:01:58.017641-08:00",
+  "completed_at": "2026-12-15T16:04:24.57821-08:00"
+}

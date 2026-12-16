@@ -1,0 +1,16 @@
+<task-notification>
+<task-id>a8ec2e487d9617808</task-id>
+<tool-use-id>toolu_01TR7jiYXoZHZvzaEefqxLyu</tool-use-id>
+<output-file>/private/tmp/claude-502/-Users-jt-Desktop-Projects-BJVTemp/e1a56429-c007-401e-a79c-be18cb63f3eb/tasks/a8ec2e487d9617808.output</output-file>
+<status>completed</status>
+<summary>Agent "Mermaid diagrams for README" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I added three Mermaid diagrams to `README.md` and pushed them to `main` as commit `ce590db`; nothing else changed. All three render without errors in mermaid-cli 11.
+
+1. **Architecture** (top of "What we built"): web workspace, the FastAPI routes, orchestrator, coding agents in worktrees, trusted probes, impact analysis, `CogneeMemory` with its outbox, Cognee Cloud, the ontology, the `cognee-mcp` server, and the Entire checkpoint feeding into Cognee. Each layer has its own colour.
+2. **Core loop** (sequence diagram after the numbered list, before "The truth rule"): strategy proposed → candidate leased → probe produces a counterexample → discovery saved to Cognee → dependent work paused, replanned or pruned (a claimed repair must hold on the candidate's own snapshot) → a fresh process recalls the finding and checks it again before the plan changes.
+3. **Memory lifecycle** (top of "How agents use memory at runtime"): write → outbox `pending_write` → `pending_index` → searchable → recalled at runtime → feedback → written back, and recalled after a restart.
+
+Every node names a real file, function or route; I checked them against the code first. The README's bonus table on `main` now has short one-line rows from commit `354f479`, which was already on `origin/main` when I rebased.</result>
+<usage><subagent_tokens>223457</subagent_tokens><tool_uses>6</tool_uses><duration_ms>146720</duration_ms></usage>
+</task-notification>
