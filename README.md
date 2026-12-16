@@ -236,7 +236,7 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | Cognee MCP server | ✅ Agents call `recall` and `remember` through the official `cognee-mcp` server, connected to Cognee Cloud (`scripts/cognee_mcp.py`). The API key stays in the server. |
 | Ontology grounding | ✅ A domain ontology of our entities and relations (`engine/memory/ontology/swarm.ttl`) is uploaded to Cognee and sent with every write. |
 | Snyk | ✅ Code: 0 high, 0 medium, 28 low. Dependencies: 120 → 17; 16 have no fixed release (see [Security](#security-5)). |
-| Entire Trails | TODO |
+| Entire Trails | ✅ Trail #1 "Snyk Code security fixes" is open on `gh/viyandabke` ([trail](https://entire.com/gh/viyandabke/-/trails/1)), with the security-fix change `BJVTemp/1` under review. |
 
 ---
 
@@ -439,7 +439,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
 - **Provenance from the start.** Entire was enabled before any agent changed code. Two agent types (Claude Code and Codex) and three people worked through it, with 90 checkpoint refs pushed and an `Entire-Checkpoint:` trailer on each commit.
 - **Handoffs between agents.** The orchestrator went from a Codex build session to a Claude Code lead session that reviewed and merged it, and the lead role later passed between sessions.
 - **Limits.**
-  - We have no Trail yet: our Entire login can't see the project that owns the repo.
+  - Trail #1 is open, but its review agents haven't raised findings yet, so we haven't acted on one.
   - Only the D-019 checkpoint is fed back into the app (via `scripts/checkpoint_memory.py`). The runtime doesn't emit `checkpoint.linked` events yet.
   - Handoffs used written briefs, not `entire session resume`.
 
