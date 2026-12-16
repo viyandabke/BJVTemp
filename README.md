@@ -194,6 +194,54 @@ The truth rule is *LLMs propose; deterministic checks enforce*. It has four part
 
 **Isolation.** A recall queries only the caller's dataset. The runtime also drops any result tagged with another dataset.
 
+### Ontology grounding
+
+Cognee's default entity extraction knows nothing about swarms. We give it our own vocabulary, so that the graph it builds from our records uses the runtime's entities and relations instead of generic ones.
+
+**The ontology.** [`engine/memory/ontology/swarm.ttl`](engine/memory/ontology/swarm.ttl) is a small OWL/RDF ontology, registered in Cognee under the key `swarm-engineering-v1`. It maps one-to-one onto the runtime's concepts:
+
+| Classes | What they are in the runtime |
+|---|---|
+| `Discovery`, `Evidence` | A verified finding and the probe output or test result behind it |
+| `Constraint`, with subclass `Predicate` | An architecture contract, and a deterministic, checkable statement such as `kv.batch_write.atomic` |
+| `Candidate`, `Agent`, `Team` | A strategy attempt, the coding agent working on it, and its team |
+| `Source`, with subclass `Incident` | The ingested seed documents |
+| `Decision`, `Checkpoint` | A recorded team decision such as D-019, and the Entire checkpoint it was made in |
+
+| Relation | Meaning |
+|---|---|
+| `Discovery contradicts Constraint` | A finding refutes an assumption |
+| `Discovery evidenced_by Evidence` | The evidence behind a finding |
+| `Discovery discovered_by Agent` | Who found it |
+| `Candidate relies_on Predicate` | What a strategy needs to stay true. This is what impact analysis prunes on. |
+| `Candidate repairs Predicate` | What a strategy claims to make true. It is never pruned for this; the claim is checked after the run (D-019). |
+| `Decision recorded_in_checkpoint Checkpoint` | Links team decisions to Entire provenance |
+| `Agent member_of Team`, `Agent works_on Candidate` | The swarm's structure |
+
+The `relies_on` / `repairs` split is the same distinction decision D-019 introduced in the scheduler. The memory graph and the runtime use the same terms for it.
+
+**How it's wired** (`engine/memory/ontology.py`, `engine/memory/cognee_memory.py`):
+
+1. Before the first write, `CogneeMemory.ensure_ontology()` lists the ontologies already in Cognee Cloud. If `swarm-engineering-v1` is missing, it uploads `swarm.ttl` once through `POST /api/v1/ontologies`.
+2. Every write to `/api/v1/remember` then carries `ontology_key=swarm-engineering-v1`. This covers seed sources, discoveries, feedback and checkpoint excerpts. Cognee's `CloudClient` 1.6.13 doesn't forward `ontology_key`, so a small subclass, `GroundedCloudClient`, sends it.
+3. Grounding is on by default. `COGNEE_ONTOLOGY=off` turns it off.
+
+**Failure handling.** If the upload fails, writes continue without grounding. The failure is recorded in `ontology_status="failed"` with a scrubbed error message, and a write is never reported as grounded when it wasn't. Five tests in `tests/memory/test_ontology.py` cover this:
+
+- the ontology declares the expected classes and relations
+- it is uploaded once, and every later write is grounded
+- an existing ontology is not uploaded again
+- an upload failure falls back to ungrounded writes and reports it
+- grounding is off when no key is set
+
+**Verified live** against Cognee Cloud: the ontology is listed as `swarm-engineering-v1`, and a grounded write was accepted and indexed.
+
+**Limits:**
+
+- We haven't yet checked that Cognee types the resulting graph nodes with these classes.
+- Recall uses `CHUNKS` search, not graph traversal, so the runtime's pruning decisions don't depend on the ontology. They depend on the fenced record headers and the deterministic verifier.
+- The ontology improves the shared graph for exploration, and for agents that query it through MCP. It is not part of the enforcement path.
+
 ### How agents use memory at runtime
 
 ```mermaid
@@ -261,9 +309,9 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | Memory that learns | ✅ `POST /memory/feedback` writes corrections into Cognee; `GET /memory/recall` returns them after a restart. |
 | App explains its own development | ✅ The D-019 checkpoint `01M9XTVCVFPB7C4CGA1ECSSES0` is loaded into Cognee and recalled with its ID from a fresh process (`scripts/checkpoint_memory.py`). |
 | Cognee MCP server | ✅ Agents call `recall` and `remember` through the official `cognee-mcp` server, connected to Cognee Cloud (`scripts/cognee_mcp.py`). The API key stays in the server. |
-| Ontology grounding | ✅ A domain ontology of our entities and relations (`engine/memory/ontology/swarm.ttl`) is uploaded to Cognee and sent with every write. |
+| Ontology grounding | ✅ A domain ontology of our entities and relations (`engine/memory/ontology/swarm.ttl`, key `swarm-engineering-v1`) is uploaded to Cognee and sent with every write. We haven't yet checked how Cognee types the resulting nodes. See [Ontology grounding](#ontology-grounding). |
 | Snyk | ✅ Code: 0 high, 0 medium, 28 low. Dependencies: 120 → 17; 16 have no fixed release (see [Security](#security-5)). |
-| Entire Trails | ✅ Trail #1 "Snyk Code security fixes" is open on `gh/viyandabke` ([trail](https://entire.com/gh/viyandabke/-/trails/1)), with the security-fix change `BJVTemp/1` under review. |
+| Entire Trails | ✅ Trail #1 "Snyk Code security fixes" on `gh/viyandabke` ([trail](https://entire.com/gh/viyandabke/-/trails/1)) tracked the Snyk remediation. Its change `BJVTemp/1` is **closed**: the fixes landed on `main` in `d868b26` and `292e06f`, and the trail has 0 open findings. |
 
 ---
 
@@ -423,7 +471,8 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
   - A failed recall returns `degraded=True` with the error, never an empty success.
 - **Limits.**
   - Recall uses Cognee's `CHUNKS` search, not graph traversal.
-  - The runtime itself uses the SDK; MCP is opt-in for agents (`SWARM_COGNEE_MCP_URL`). Writes are sent with our ontology, but we haven't checked how Cognee types the resulting nodes.
+  - The runtime itself uses the SDK; MCP is opt-in for agents (`SWARM_COGNEE_MCP_URL`).
+  - Writes are sent with our ontology, but we haven't checked how Cognee types the resulting nodes (see [Ontology grounding](#ontology-grounding)).
 
 ### Technical execution (25%)
 
@@ -466,7 +515,7 @@ Run them with `EVALS_COGNEE_LIVE=1 python -m evals gates`.
 - **Provenance from the start.** Entire was enabled before any agent changed code. Two agent types (Claude Code and Codex) and three people worked through it, with 90 checkpoint refs pushed and an `Entire-Checkpoint:` trailer on each commit.
 - **Handoffs between agents.** The orchestrator went from a Codex build session to a Claude Code lead session that reviewed and merged it, and the lead role later passed between sessions.
 - **Limits.**
-  - Trail #1 is open, but its review agents haven't raised findings yet, so we haven't acted on one.
+  - Trail #1 tracked and closed the Snyk fixes, but no review agent was configured on it, so it never raised a finding for us to act on.
   - Only the D-019 checkpoint is fed back into the app (via `scripts/checkpoint_memory.py`). The runtime doesn't emit `checkpoint.linked` events yet.
   - Handoffs used written briefs, not `entire session resume`.
 
