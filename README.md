@@ -44,6 +44,61 @@ More agents add effort, but they don't add up to collective intelligence.
 
 A runtime in which knowledge controls execution. It doesn't just add context to prompts.
 
+```mermaid
+flowchart LR
+    subgraph UI["Workspace UI · apps/web"]
+        WEB["Live graph, bets, board, search"]
+    end
+    subgraph API["FastAPI · apps/server/main.py"]
+        RUNS["POST /runs · GET /runs/{id}/graph"]
+        SSE["GET /runs/{id}/events · SSE"]
+        MEM["POST /memory/feedback · GET /memory/recall"]
+    end
+    subgraph RT["Runtime · engine/runtime/orchestrator.py"]
+        ORCH["Orchestrator: bounded frontier"]
+        AG["Claude Code agents, one git worktree each"]
+        EVAL["Trusted evaluator and probes"]
+        IMP["Impact analysis: pause, replan, prune"]
+    end
+    subgraph MEMORY["Memory · engine/memory"]
+        CM["CogneeMemory + durable outbox"]
+        ONT["Ontology · swarm.ttl"]
+    end
+    subgraph EXT["Cognee Cloud"]
+        DS[("Dataset per tenant/project")]
+        MCP["cognee-mcp server · scripts/cognee_mcp.py"]
+    end
+    CP["Entire checkpoint 01M9XTVCVFPB7C4CGA1ECSSES0"]
+
+    WEB <--> RUNS
+    SSE --> WEB
+    RUNS --> ORCH
+    ORCH --> AG --> EVAL
+    EVAL -- "verified discovery" --> IMP
+    IMP --> ORCH
+    EVAL -- "persist" --> CM
+    ORCH -- "recall" --> CM
+    MEM <--> CM
+    ONT -. "ontology_key" .-> CM
+    CM <--> DS
+    AG -. "mcp__cognee__recall / remember" .-> MCP
+    MCP <--> DS
+    CP -- "scripts/checkpoint_memory.py" --> CM
+
+    classDef ui fill:#1f6feb,stroke:#0b3d91,color:#fff
+    classDef api fill:#8957e5,stroke:#4c2889,color:#fff
+    classDef rt fill:#2da44e,stroke:#116329,color:#fff
+    classDef mem fill:#d29922,stroke:#7d4e00,color:#fff
+    classDef ext fill:#cf222e,stroke:#82071e,color:#fff
+    classDef entire fill:#24292f,stroke:#000,color:#fff
+    class WEB ui
+    class RUNS,SSE,MEM api
+    class ORCH,AG,EVAL,IMP rt
+    class CM,ONT mem
+    class DS,MCP ext
+    class CP entire
+```
+
 1. **Agents propose.** Before any code is written, proposal agents (headless Claude Code) list strategies. Each strategy declares which registered predicates it **relies on**, for example `kv.batch_write.atomic`, and which predicates it claims to **repair**.
 2. **A bounded frontier queues the strategies.** Each strategy becomes a queued candidate, and a scheduler leases a fixed number at a time. Each leased candidate runs a real coding agent in its own git worktree.
 3. **Deterministic checks decide.** A trusted probe, not an LLM, turns a failure into a scoped counterexample. The counterexample records:
@@ -56,6 +111,28 @@ A runtime in which knowledge controls execution. It doesn't just add context to 
    - Queued candidates that rely on it are pruned before they start.
    - Work that doesn't rely on it continues.
 5. **Cognee persists the finding, and the next session starts from it.** A fresh process recalls the finding and verifies it again on the current snapshot. Only then can it change the plan.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Proposal agent
+    participant O as Orchestrator
+    participant A as Coding agent (worktree)
+    participant E as Trusted probe
+    participant C as Cognee
+    participant F as Fresh process
+    P->>O: strategies with relies_on and repairs
+    O->>A: lease candidate from the bounded frontier
+    A->>E: run the candidate's snapshot
+    E-->>O: scoped counterexample (predicate, snapshot, evidence, repro)
+    O->>C: persist verified discovery
+    O->>O: impact analysis
+    Note over O: relies on it and running: pause + replan<br/>relies on it and queued: prune<br/>claims to repair it: must hold on its own snapshot
+    F->>C: recall at startup
+    C-->>F: discovery (untrusted)
+    F->>E: verify again on the current snapshot
+    E-->>F: still holds, so the plan changes
+```
 
 The truth rule is *LLMs propose; deterministic checks enforce*. It has four parts:
 
@@ -91,6 +168,21 @@ The truth rule is *LLMs propose; deterministic checks enforce*. It has four part
 **Isolation.** A recall queries only the caller's dataset. The runtime also drops any result tagged with another dataset.
 
 ### How agents use memory at runtime
+
+```mermaid
+flowchart LR
+    W["remember: discovery, source, feedback"] --> PW["outbox: pending_write"]
+    PW -- "POST /remember" --> PI["outbox: pending_index"]
+    PI -- "seen in recall" --> D["done: searchable"]
+    D --> R["runtime recall: proposals, replans, fresh runs"]
+    R --> FB["feedback: confirm / correct / retract"]
+    FB --> W
+    D --> RS["recalled after restart"]
+    classDef s fill:#d29922,stroke:#7d4e00,color:#fff
+    classDef g fill:#2da44e,stroke:#116329,color:#fff
+    class W,PW,PI s
+    class D,R,FB,RS g
+```
 
 **Shared memory.** Every agent role reads and writes the same project dataset through `CogneeMemory` (`engine/memory/cognee_memory.py`), which calls Cognee Cloud's `/remember` and `/recall`. The roles are proposal agents, the coding agents of each team, replan agents, and agents in later fresh processes.
 
