@@ -139,12 +139,12 @@ The project applied its own principle to itself: LLMs propose and deterministic 
 | Shared memory across agents and teams | ✅ One Cognee dataset per project, read and written by every agent role. |
 | Real actions | ✅ Agents edit real worktrees and trusted probes run. Pause, prune and replan happen live. |
 | Visible memory | ✅ The UI shows when each finding was saved, how many times it was recalled, and links to the work it affected. |
-| Snyk | ✅ Code scan: 0 high, 0 medium, 28 low. Dependency issues cut from 120 to 17 by upgrading Cognee to 1.6.13 with security floors. 16 of the 17 have no fixed release (see [Security](#security-5)). |
-| Memory that learns | ✅ `POST /memory/feedback` writes confirm/correct/retract verdicts into Cognee, and `GET /memory/recall` returns them in later recalls, including after a restart. |
-| App explains its own development | ✅ The D-019 checkpoint excerpt (`data/checkpoint_01M9XTVCVFPB7C4CGA1ECSSES0.md`, ID on the first line) is loaded into Cognee. `python -m scripts.checkpoint_memory ask "..."`, run from a fresh process, recalls it with its checkpoint ID. |
-| Ontology grounding | ✅ We supply a domain ontology (`engine/memory/ontology/swarm.ttl`) with our real entities (Discovery, Constraint, Predicate, Candidate, Agent, Team, Evidence, Checkpoint, Decision) and relations (contradicts, relies_on, repairs, evidenced_by, recorded_in_checkpoint). It's uploaded to Cognee Cloud and sent as the `ontology_key` with every write; a real grounded write was accepted and indexed. |
-| Cognee MCP server | ✅ `scripts/cognee_mcp.py serve` runs the official `cognee-mcp` server (0.5.13) in API mode, pointed at our Cognee Cloud tenant. `check` makes a real `recall` (it returns the D-019 checkpoint) and a real `remember` over MCP. With `SWARM_COGNEE_MCP_URL` set, every Claude Code agent gets `--mcp-config` with only the server URL (the API key stays in the server process) and may call `mcp__cognee__recall` and `mcp__cognee__remember`. In a real `claude -p` run, an agent called `recall` over MCP and returned checkpoint `01M9XTVCVFPB7C4CGA1ECSSES0`. The runtime's own reads and writes still use the Python SDK; MCP is an extra path for agents. |
-| Entire Trails | TODO: in progress with the repo owner's Entire account (this machine's login can't see the project). |
+| Memory that learns | ✅ `POST /memory/feedback` writes corrections into Cognee; `GET /memory/recall` returns them after a restart. |
+| App explains its own development | ✅ The D-019 checkpoint `01M9XTVCVFPB7C4CGA1ECSSES0` is loaded into Cognee and recalled with its ID from a fresh process (`scripts/checkpoint_memory.py`). |
+| Cognee MCP server | ✅ Agents call `recall` and `remember` through the official `cognee-mcp` server, connected to Cognee Cloud (`scripts/cognee_mcp.py`). The API key stays in the server. |
+| Ontology grounding | ✅ A domain ontology of our entities and relations (`engine/memory/ontology/swarm.ttl`) is uploaded to Cognee and sent with every write. |
+| Snyk | ✅ Code: 0 high, 0 medium, 28 low. Dependencies: 120 → 17; 16 have no fixed release (see [Security](#security-5)). |
+| Entire Trails | TODO |
 
 ---
 
